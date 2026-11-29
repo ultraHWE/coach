@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Attempt {{ attempt.timestamp | day }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/attempts">Attempts</a> › {{ attempt.timestamp | day }} {{ attempt.timestamp | clock }}</p>
+<header class="page">
+  <div>
+    <h1>{% if concept %}<a href="/concepts/{{ concept.slug }}">{{ concept.name }}</a>{% else %}{{ attempt.slug }}{% endif %}</h1>
+    <p class="muted">{{ a.mode }}{% if a.assess_style %} · {{ a.assess_style | replace("_", " ") }}{% endif %} · {{ "cold" if attempt.cold else "assisted (" ~ (a.assisted_reason or "") | replace("_", " ") ~ ")" }} · {{ ui.outcome(attempt.outcome) }}{% if a.confidence %} · confidence {{ a.confidence.rating }}/5 ({{ a.confidence.when }}){% endif %}</p>
+  </div>
+</header>
+
+<div class="two-col">
+  <div>
+    <section class="card">
+      <h2>{{ ui.icon("mic") }} Question</h2>
+      <p>{{ a.prompt.text }}</p>
+      <p class="muted">lens: {{ a.prompt.lens }}{% if a.prompt.audience %} · audience: {{ a.prompt.audience }}{% endif %} · criteria {{ a.prompt.criteria_ids | join(", ") }}{% if not a.prompt.gate_passed %} · <span class="warn">quality gate not recorded as passed</span>{% endif %}</p>
+      {% if a.guess %}<h3>Guess before the learn step</h3><p class="muted">{{ a.guess }}</p>{% endif %}
+    </section>
+
+    <section class="card">
+      <h2>{{ ui.icon("quote") }} Transcript</h2>
+      <div class="transcript">
+      {% for turn in a.transcript %}
+        <div class="turn turn-{{ turn.role }}"><span class="who">{{ {"answer": "You", "probe": "Probe", "show_me": "Shown"}.get(turn.role, turn.role) }}{% if turn.input %} · {{ turn.input }}{% endif %}</span><p>{{ turn.text }}</p></div>
+      {% endfor %}
+      </div>
+      {% if a.attachments %}<h3>Attachments</h3><ul class="plain">{% for att in a.attachments %}<li>{{ att.kind }}: <code>{{ att.path }}</code></li>{% endfor %}</ul>{% endif %}
+    </section>
+
+    {% if a.feedback %}
+    <section class="card">
+      <h2>{{ ui.icon("info") }} Feedback</h2>
+      {% if a.feedback.top %}<ol class="speakable">{% for item in a.feedback.top %}<li>{{ item }}</li>{% endfor %}</ol><button type="button" class="speak quiet" title="read the feedback aloud">{{ ui.icon("play") }} Read aloud</button>{% endif %}
+      {% if a.feedback.sections %}
+      <details class="explain"><summary>Everything else</summary>
+        {% for name, body in a.feedback.sections.items() %}<h3>{{ name | replace("_", " ") }}</h3>{% if body is string %}<p>{{ body }}</p>{% elif body is iterable %}<ul>{% for b in body %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}{% endfor %}
+      </details>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>{{ ui.icon("list") }} Marks <span class="hint">{% if a.grading %}rubric v{{ a.grading.rubric_version }}, criteria v{{ a.grading.criteria_version }}, {{ a.grading.samples | length }} grader sample{{ "" if a.grading.samples | length == 1 else "s" }}{% endif %}</span></h2>
+      {% if a.grading and a.grading.marks %}
+      {% if a.grading.low_confidence %}<div class="banner">{{ ui.icon("warn") }}<span>Grader samples disagreed; this grade is low-confidence.</span></div>{% endif %}
+      {% if a.grading.disputed %}<div class="banner">{{ ui.icon("warn") }}<span>Disputed{% if a.grading.dispute_note %}: {{ a.grading.dispute_note }}{% endif %}</span></div>{% endif %}
+      <ul class="marks">
+        {% for m in a.grading.marks %}
+        <li>{{ ui.mark(m.mark) }} <code>{{ m.id }}</code> <span class="muted">{{ criteria[m.id].text if m.id in criteria else "" }}</span>
+          {% if m.quote %}<q>{{ m.quote }}</q>{% else %}<span class="muted">absent</span>{% endif %}
+          {% if m.note %}<div class="muted">{{ m.note }}</div>{% endif %}
+          {% if m.agreement is defined and m.agreement is not none %}<div class="muted">agreement {{ "%.0f" | format(m.agreement * 100) }}%</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if a.grading.must_not_hits %}<h3>Misconceptions stated</h3><ul class="marks">{% for h in a.grading.must_not_hits %}<li>{{ ui.mark("absent") }} <code>{{ h.id }}</code> <q>{{ h.quote }}</q>{% if h.note %}<div class="muted">{{ h.note }}</div>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      {% if a.grading.gaps %}<h3>Gaps</h3><ul class="plain">{% for g in a.grading.gaps %}<li><code>{{ g.criterion }}</code> {{ g.type | replace("_", " ") }}{% if g.confident_wrong %} <span class="pill warn-pill">confident and wrong</span>{% endif %}{% if g.attributed_to %} · belongs to <a href="/concepts/{{ g.attributed_to }}">{{ g.attributed_to }}</a>{% endif %}{% if g.note %}<div class="muted">{{ g.note }}</div>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      <p class="muted">Grader confidence: {{ a.grading.grader_confidence or "not stated" }}.</p>
+      {% if a.grading.dispute_marks %}<p class="muted">Your marks: {% for cid, m in a.grading.dispute_marks.items() %}<code>{{ cid }}</code> {{ m }} {% endfor %}(they are part of the <a href="/grader">grader-agreement set</a>)</p>{% endif %}
+      <div class="actions">
+        {% if a.grading.low_confidence %}<form class="inline" method="post" action="/actions/attempt/{{ attempt.id }}/regrade"><button type="submit" class="quiet accent">Re-grade</button></form>{% endif %}
+        <form class="inline" method="post" action="/actions/attempt/{{ attempt.id }}/absorb"><button type="submit" class="quiet" title="A background research job reads this answer and proposes links, notes or criteria it supports; nothing changes until you approve them on Proposals.">Propose graph updates from this answer</button></form>
+      </div>
+      {% if not a.grading.disputed %}
+      <details class="explain"><summary>Dispute the grade</summary>
+        <form method="post" action="/actions/attempt/{{ attempt.id }}/dispute" class="dispute-form">
+          <p class="muted">Set each mark to what you would give; leave the ones you agree with. Your marks join the hand-graded set the grader is checked against, and the answer is re-graded in the background.</p>
+          <table>
+            <thead><tr><th>Point</th><th>Grader</th><th>Yours</th></tr></thead>
+            <tbody>{% for m in a.grading.marks %}<tr><td><code>{{ m.id }}</code> <span class="muted">{{ (criteria[m.id].text if m.id in criteria else "") | short(90) }}</span></td><td>{{ ui.mark(m.mark) }} {{ m.mark }}</td><td><select name="mark_{{ m.id }}">{% for opt in ("present", "partial", "absent") %}<option value="{{ opt }}" {{ "selected" if opt == m.mark else "" }}>{{ opt }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody>
+          </table>
+          <input name="note" placeholder="why (optional)">
+          <button type="submit" class="quiet">Dispute and re-grade</button>
+        </form>
+      </details>
+      {% endif %}
+      {% else %}<p class="muted">Not graded yet.</p>{% endif %}
+    </section>
+
+    <section class="card">
+      <h2>{{ ui.icon("chart") }} Scores <span class="hint">computed by coach score from the marks</span></h2>
+      {% if a.scores %}
+      <div class="stats">
+        <div class="stat"><div class="value">{{ a.scores.accuracy }}</div><div class="label">accuracy</div></div>
+        <div class="stat"><div class="value">{{ a.scores.mechanism }}</div><div class="label">mechanism</div></div>
+        <div class="stat"><div class="value">{{ a.scores.structure }}</div><div class="label">structure</div></div>
+        <div class="stat"><div class="value">{{ a.scores.transfer }}</div><div class="label">transfer</div></div>
+      </div>
+      <p>Overall {{ "%.2f" | format(a.scores.overall) }} → {{ ui.outcome(a.scores.outcome) }}{% if a.scores.fsrs_rating %} → FSRS rating <strong>{{ a.scores.fsrs_rating }}</strong>{% else %} (no FSRS rating: assisted){% endif %}</p>
+      {% else %}<p class="muted">Not scored yet.</p>{% endif %}
+    </section>
+
+    {% if a.speech_metrics %}
+    <section class="card">
+      <h2>{{ ui.icon("mic") }} Speech</h2>
+      {% set s = a.speech_metrics %}
+      <p>{{ s.words_per_minute | round | int if s.words_per_minute is defined else "–" }} words per minute · {{ s.filler_count }} fillers · {{ s.hedge_count }} hedges · {{ s.long_pauses }} long pauses{% if s.seconds_to_first_key_point is not none and s.seconds_to_first_key_point is defined %} · first key point at {{ s.seconds_to_first_key_point }} s{% endif %}</p>
+      {% if s.flagged %}<ul class="plain">{% for f in s.flagged %}<li>{% if f.dismissed %}<span class="pill">dismissed</span> <span class="muted">{{ f.kind }} “{{ f.text }}”</span>{% else %}<span class="pill">{{ f.kind }}</span> “{{ f.text }}” at {{ f.start }} s <form class="inline" method="post" action="/actions/attempt/{{ attempt.id }}/dismiss/{{ loop.index }}"><button type="submit" class="quiet">not a problem</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      <p class="muted">Observations, not grades. A dismissed flag stays dismissed and leaves the counts.</p>
+    </section>
+    {% endif %}
+
+    {% if a.second_attempt %}
+    <section class="card">
+      <h2>{{ ui.icon("play") }} Second attempt</h2>
+      {% set s2 = a.second_attempt %}
+      {% if s2.scores %}<p>Overall {{ "%.2f" | format(s2.scores.overall) }} → {{ ui.outcome(s2.scores.outcome) }} <span class="muted">(never counted for retention)</span></p>{% endif %}
+      {% if s2.grading and s2.grading.marks %}<ul class="marks">{% for m in s2.grading.marks %}<li>{{ ui.mark(m.mark) }} <code>{{ m.id }}</code> {% if m.quote %}<q>{{ m.quote }}</q>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="card soft">
+      <h2>{{ ui.icon("shield") }} Provenance</h2>
+      <ul class="plain">{% for role, model in a.models.items() %}<li>{{ role }}: <code>{{ model }}</code></li>{% endfor %}</ul>
+      <p class="muted">File: <code>{{ attempt.rel }}</code>{% if a.audio_kept %} · audio kept beside it{% endif %}</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

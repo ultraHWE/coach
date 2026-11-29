@@ -1,0 +1,53 @@
+# Model per role. No secrets here: each provider names the environment variable that holds its key.
+# See docs/model-providers-credentials.md. `coach check-config` validates this file.
+
+providers:
+  claude-code:            # Claude through your Claude Code login (`claude -p`): no API key, uses your
+    type: claude-cli      # subscription; model: sonnet | opus | haiku | session (Claude Code's default)
+    family: anthropic     # the researcher's background jobs always run here
+  anthropic:              # only if a role is run through the Anthropic API directly, outside Claude Code
+    type: anthropic
+    family: anthropic
+    api_key_env: COACH_ANTHROPIC_API_KEY
+  openai:
+    type: openai
+    family: openai
+    api_key_env: OPENAI_API_KEY
+  gemini:
+    type: gemini
+    family: google
+    api_key_env: GEMINI_API_KEY
+  openrouter:             # family is taken from the model id prefix, e.g. "google/…", "openai/…", "qwen/…"
+    type: openai-compatible
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+  ollama:                 # local, no key; set family on the role to the model's vendor (qwen, meta, mistral, …)
+    type: ollama          # Ollama's own API (/api/chat): sets the context window and JSON mode
+    base_url: http://localhost:11434
+    api_key_env: null
+    timeout_seconds: 900   # a 7B model on a CPU needs minutes for a long grading prompt
+    context_length: 8192   # Ollama serves 4096 tokens by default and silently cuts a longer prompt
+  offline:                # NOT a model: a deterministic keyword matcher for tests and dry runs before a real grader is set.
+    type: offline         # Every grade it produces is marked low-confidence and "not a real grade".
+    family: offline
+    api_key_env: null
+
+roles:
+  # Tutor and prober run every session in the app (Session page and `coach talk`). Local by default
+  # (Ollama); `family` must differ from the grader's (meta vs qwen here). Change them on the app's
+  # Settings > Models page, or here, e.g.
+  #   tutor:  { provider: claude-code, model: sonnet }                 # your Claude Code login, no key
+  #   tutor:  { provider: anthropic, model: "claude-sonnet-5-5" }      # key: COACH_ANTHROPIC_API_KEY in .env
+  # or openai / openrouter the same way (the family is read from the provider; keep the grader on another one).
+  tutor:  { provider: ollama, model: "llama3.1:8b", family: meta, temperature: 0.3, timeout_seconds: 900 }
+  prober: { provider: ollama, model: "llama3.1:8b", family: meta, temperature: 0.3, timeout_seconds: 900 }
+  researcher: { provider: claude-code, model: session }   # background research jobs: Claude Code with web tools
+  # The grader MUST be a different family from the tutor. Fill in the exact model id from the provider's model list.
+  # Until the key arrives, a dry run is possible with:  grader: { provider: offline, model: keyword-v1, samples: 1 }
+  grader:
+    provider: ollama      # local model through Ollama (http://localhost:11434); no key, nothing leaves the machine
+    model: "qwen2.5:7b"   # pulled with `ollama pull qwen2.5:7b`; any non-Anthropic model works, set family to match
+    family: qwen          # needed for ollama: the family cannot be read from the provider
+    samples: 3            # how many times each grade is sampled; disagreement → low-confidence flag
+    temperature: 0.2
+    # hosted alternative:  provider: gemini, model: "gemini-2.5-flash", no family line, GEMINI_API_KEY in .env

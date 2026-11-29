@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ thread.name }} · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>{{ thread.name }}{% if thread.proposed %} <span class="pill">proposed</span>{% endif %}</h1>
+    <p class="muted">{{ thread.question }}</p>
+  </div>
+  <div class="actions">
+    {% if thread.proposed %}<form method="post" action="/actions/thread/{{ thread.slug }}/approve"><button type="submit">Approve</button></form><form method="post" action="/actions/thread/{{ thread.slug }}/reject"><button type="submit" class="quiet danger">Reject</button></form>{% endif %}
+    <a class="button quiet" href="/threads">All threads</a>
+  </div>
+</header>
+
+{% if thread.problem %}
+<section class="card"><p class="warn">{{ thread.problem }}</p></section>
+{% elif view %}
+<section class="card">
+  <p class="muted">Read across a row to see the same move in every field; read down a column for one field's whole story. Colour is your comfort: <span class="pill band-high">high</span> <span class="pill band-mid">mid</span> <span class="pill band-low">low</span> <span class="pill band-none">not graded yet</span>. Hover a concept for its definition.</p>
+  <div class="thread-scroll">
+  <table class="thread">
+    <thead><tr><th>stage</th>{% for c in view.columns %}<th>{{ c.name }}<div class="muted small">{{ c.subjects | join(", ") }}</div></th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for s in view.stages %}
+    <tr>
+      <th>{{ s.name }}{% if s.question %}<div class="muted small">{{ s.question }}</div>{% endif %}</th>
+      {% for c in view.columns %}
+      <td>{% for n in view.grid[s.id][c.id] %}<a class="pill band-{{ n.band }}" href="/concepts/{{ n.slug }}" title="{{ n.definition | short(240) }}">{{ n.name }}{% if n.comfort is not none %} <span class="small">{{ "%.0f" | format(n.comfort * 100) }}%</span>{% endif %}</a>{% endfor %}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">{{ view.coverage.concepts }} concepts in {{ view.coverage.filled }} of {{ view.coverage.cells }} cells; {{ view.coverage.links }} confirmed links among them; {{ view.coverage.graded }} graded so far.</p>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>{{ ui.icon("link") }} The principles it runs on</h2>
+    {% if view.principles %}
+    <ul class="plain">{% for p in view.principles %}<li><a class="pill band-{{ p.band }}" href="/concepts/{{ p.slug }}">{{ p.name }}</a> <span class="muted">{{ p.instances | length }} instance(s) in this thread</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">None named.</p>{% endif %}
+    <h3>Links among the thread's concepts</h3>
+    {% if view.links %}
+    <ul class="plain">{% for t, rows in view.links.items() %}<li><strong>{{ t | replace("_", " ") }}</strong> <span class="muted">{{ rows | length }}</span><details class="explain"><summary>show</summary><ul class="plain">{% for lk in rows %}<li><a href="/concepts/{{ lk.from }}">{{ lk.from }}</a> → <a href="/concepts/{{ lk.to }}">{{ lk.to }}</a><div class="muted small">{{ lk.justification }}</div></li>{% endfor %}</ul></details></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No confirmed links among these concepts yet.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>{{ ui.icon("warn") }} Gaps <span class="hint">what the thread makes visible</span></h2>
+    {% if view.gaps %}<ul class="plain">{% for g in view.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% else %}<p class="muted">No gaps: every adjacent pair of stages is linked and every cell is filled.</p>{% endif %}
+    {% if view.unresolved %}<h3>Not resolved</h3><ul class="plain">{% for u in view.unresolved %}<li class="warn">{{ u }}</li>{% endfor %}</ul>{% endif %}
+    <p class="muted">A gap is a proposal waiting to be made: ask for it with "Propose graph updates" on a graded answer, or with a graph review (Settings &gt; Library).</p>
+  </section>
+</div>
+
+<section class="card">
+  <h2>{{ ui.icon("doc") }} Why these belong together</h2>
+  <div class="prose">{{ thread.record.body | markdown | safe }}</div>
+  <p class="muted"><code>{{ thread.path.as_posix() }}</code></p>
+</section>
+{% endif %}
+{% endblock %}

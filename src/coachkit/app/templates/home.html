@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Today</h1>
+    <p class="muted">What is due, and where you are headed. Nothing here is a score; the grades live under Progress.</p>
+  </div>
+</header>
+
+{% if config_problems %}
+<div class="banner">{{ ui.icon("warn") }}<span><strong>The coach cannot grade yet.</strong>
+  {% for p in config_problems %}{{ p }}{{ "" if loop.last else " · " }}{% endfor %}
+  Fix it under <a href="/settings/models">Settings &gt; Models</a> (keys go in <code>.env</code>).</span></div>
+{% endif %}
+
+{% if recovery %}
+<div class="banner info">{{ ui.icon("shield") }}<span><strong>Backlog recovery.</strong> {{ due.overdue + due.today }} items due, cleared by <strong>{{ recovery.cleared_by | day }}</strong> at your daily cap{% if recovery.new_concepts_frozen %}; no new concepts until then{% endif %}.</span></div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="value">{{ due.today }}</div><div class="label">due today</div></div>
+  <div class="stat"><div class="value">{{ due.overdue }}</div><div class="label">overdue{% if recovery %} (rolling forward){% endif %}</div></div>
+  <div class="stat"><div class="value">{{ due.next7 }}</div><div class="label">due in the next 7 days</div></div>
+  <div class="stat"><div class="value">{{ minutes }}</div><div class="label">minute cap per session</div></div>
+</div>
+
+<p class="privacy">{% for p in privacy %}<span class="where {{ 'local' if p.local else ('remote' if p.local is not none else 'broken') }}">{{ p.role }}: {{ p.where }}</span>{% endfor %} <a href="/settings/models">change</a></p>
+
+<div class="grid">
+  <section class="card">
+    <h2>{{ ui.icon("play") }} Start</h2>
+    <p class="muted">Everything runs here: answer by voice or typing on the Session page.</p>
+    <div class="actions">
+      <form method="post" action="/session/start"><button type="submit">{{ ui.icon("play") }} Today's session</button></form>
+      <form method="post" action="/session/start"><input type="hidden" name="one" value="1"><button type="submit" class="quiet">{{ ui.icon("clock") }} One item</button></form>
+      <a class="button quiet" href="/session">Learn, assess, challenge…</a>
+    </div>
+    {% if queue %}
+    <p class="muted">Queue as last computed: {{ queue.get("items", []) | length }} items, about {{ queue.get("minutes", "?") }} minutes{% if queue.get("cleared_by") %}, cleared by {{ queue.get("cleared_by") | day }}{% endif %}.
+      <form method="post" action="/actions/postpone" style="display:inline"><input type="hidden" name="day" value="1"><button type="submit" class="quiet">Postpone today by a day</button></form></p>
+    {% endif %}
+    {% if goals %}
+    <h3>{{ ui.icon("target") }} Goals</h3>
+    <ul class="plain">{% for g in goals %}<li><a href="/goals#{{ g.goal.slug }}">{{ g.goal.title }}</a> <span class="muted">{{ g.route.known }} of {{ g.route.total }} known{% if g.route.next %} · next: {{ g.route.next[0].name | short(50) }}{% endif %}</span></li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{{ ui.icon("shield") }} Ready to run?</h2>
+    <ul class="checklist">
+      <li><span class="state {{ 'todo' if config_problems else 'done' }}">{{ "·" if config_problems else "✓" }}</span><span>Grader: {% if grader %}{{ grader.provider }} · <code>{{ grader.model }}</code>, key {{ "set" if grader.key_set else ("not needed" if grader.key_set is none else "missing") }}{% else %}not configured{% endif %}</span></li>
+      <li><span class="state {{ 'done' if confirmed else 'todo' }}">{{ "✓" if confirmed else "·" }}</span><span>{{ confirmed }} confirmed concept{{ "" if confirmed == 1 else "s" }}{% if unconfirmed %}, {{ unconfirmed }} <a href="/proposals">waiting for approval</a>{% endif %}; {{ links }} links. {% if not confirmed %}<a href="/settings/library">Add the first subject</a>.{% endif %}</span></li>
+      <li><span class="state {{ 'todo' if jobs.failed else 'done' }}">{{ "·" if jobs.failed else "✓" }}</span><span>Research jobs: {{ jobs.running }} running, {{ jobs.ready }} with proposals ready{% if jobs.failed %}, <a href="/jobs">{{ jobs.failed }} failed</a>{% endif %}.</span></li>
+      <li><span class="state {{ 'done' if attempts else 'todo' }}">{{ "✓" if attempts else "·" }}</span><span>{{ attempts }} attempt{{ "" if attempts == 1 else "s" }} on record.</span></li>
+      <li><span class="state {{ 'done' if last_session else 'todo' }}">{{ "✓" if last_session else "·" }}</span><span>{% if last_session %}Last session <a href="/sessions/{{ last_session.name }}">{{ last_session.date }}</a>: {{ last_session.front.get("next", "") | short(90) }}{% else %}No session yet.{% endif %}</span></li>
+    </ul>
+  </section>
+</div>
+
+{% if leeches %}
+<section class="card">
+  <h2>{{ ui.icon("inbox") }} Waiting for your decision</h2>
+  <ul>
+    {% for l in leeches %}<li>Leech proposal for <strong>{{ l.get("key", l) if l is mapping else l }}</strong>: rewrite, split, add a prerequisite, or retire. <a href="/proposals">Proposals</a>.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if subject_rows %}
+<section class="card">
+  <h2>{{ ui.icon("layers") }} Subjects <span class="hint">where each stands against its target, and how the subjects connect</span></h2>
+  <table>
+    <thead><tr><th>Subject</th><th class="num">Concepts</th><th>States</th><th>Retained vs target</th><th>Links to other subjects</th></tr></thead>
+    <tbody>{% for r in subject_rows %}<tr>
+      <td><a href="/concepts?subject={{ r.subject }}">{{ r.subject }}</a></td>
+      <td class="num">{{ r.concepts }}</td>
+      <td>{% for st in ["unseen", "introduced", "demonstrated", "retained"] if r.counts[st] %}{{ ui.state(st) }} {{ r.counts[st] }} {% endfor %}</td>
+      <td>{{ "%.0f" | format(r.retained_share * 100) }}% of {{ "%.0f" | format(r.target * 100) }}%{% if r.gap %} <span class="muted">· {{ r.gap }} more to retain</span>{% else %} <span class="pill ok">target met</span>{% endif %}</td>
+      <td>{{ r.cross_links }}{% if r.cross_links %} <span class="muted">· {{ r.cross_explained }} explained</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if next_up %}
+<section class="card">
+  <h2>{{ ui.icon("play") }} Next up <span class="hint">computed from the graph and the schedule; reasons, not scores</span></h2>
+  <ul class="plain">{% for r in next_up %}<li><a href="/concepts/{{ r.slug }}">{{ r.name }}</a> <span class="muted">— {{ r.why }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ ui.icon("chart") }} Progress <span class="hint">computed from the files; hide any tile with its ×, <a href="#" id="show-tiles">show all</a></span></h2>
+  <div class="tiles">
+    <div class="stat tile" data-tile="retention">
+      <button class="hide-tile" type="button" title="hide this tile">×</button>
+      <div class="value">{% if tiles.retention.measured is not none %}{{ "%.0f" | format(tiles.retention.measured * 100) }}%{% else %}–{% endif %}</div>
+      <div class="label">measured retention, last {{ tiles.retention.window_days }} days · target {{ "%.0f" | format(tiles.retention.target * 100) }}%</div>
+      <div class="muted">{{ tiles.retention.passed }} of {{ tiles.retention.reviews }} cold reviews passed</div>
+    </div>
+    <div class="stat tile" data-tile="forecast">
+      <button class="hide-tile" type="button" title="hide this tile">×</button>
+      <div class="value">{{ tiles.forecast.next7_minutes | round | int }} <span class="unit">min</span></div>
+      <div class="label">due in the next 7 days ({{ tiles.forecast.next7_items }} items) · {{ tiles.forecast.next30_minutes | round | int }} min in 30 days ({{ tiles.forecast.next30_items }})</div>
+      {{ spark | safe }}
+    </div>
+    <div class="stat tile" data-tile="retained">
+      <button class="hide-tile" type="button" title="hide this tile">×</button>
+      <div class="value">{{ tiles.retained.count }}</div>
+      <div class="label">retained concepts of {{ tiles.retained.confirmed }} confirmed</div>
+      <div class="muted">{{ tiles.retained.demonstrated }} demonstrated · {{ tiles.retained.introduced }} introduced · {{ tiles.retained.unseen }} unseen</div>
+    </div>
+  </div>
+</section>
+{% endblock %}

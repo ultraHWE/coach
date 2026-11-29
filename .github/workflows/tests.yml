@@ -1,0 +1,26 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --upgrade pip
+          .venv\Scripts\python -m pip install -e ".[dev,app,scheduler]" numpy
+      - name: Lint
+        run: |
+          .venv\Scripts\python -m ruff check src tests
+          .venv\Scripts\python -m ruff format --check src tests
+      - name: Tests
+        run: .venv\Scripts\python -m pytest -q -p no:cacheprovider

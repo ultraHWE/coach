@@ -1,0 +1,45 @@
+{# Small inline icons (stroke, currentColor). Use: {{ ui.icon("home") }} #}
+{% macro icon(name) -%}
+{%- if name == "home" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+{%- elif name == "mic" -%}<svg class="icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3M9 21h6"/></svg>
+{%- elif name == "graph" -%}<svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7l7.5 1M7.5 7.5l3.5 8M16.5 10l-3.5 6"/></svg>
+{%- elif name == "list" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+{%- elif name == "warn" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>
+{%- elif name == "inbox" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/></svg>
+{%- elif name == "doc" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/></svg>
+{%- elif name == "clock" -%}<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+{%- elif name == "chart" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+{%- elif name == "info" -%}<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+{%- elif name == "shield" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+{%- elif name == "play" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>
+{%- elif name == "quote" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M7 7h4v6H7a3 3 0 0 0 3 3"/><path d="M15 7h4v6h-4a3 3 0 0 0 3 3"/></svg>
+{%- elif name == "link" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+{%- elif name == "layers" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>
+{%- elif name == "gear" -%}<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+{%- elif name == "target" -%}<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+{%- elif name == "bolt" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
+{%- elif name == "eye" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+{%- elif name == "bridge" -%}<svg class="icon" viewBox="0 0 24 24"><path d="M2 16h20M4 16V9M20 16V9M4 9c4 0 4 5 8 5s4-5 8-5"/></svg>
+{%- else -%}<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></svg>
+{%- endif -%}
+{%- endmacro %}
+
+{# The mastery state of a concept as a coloured pill. #}
+{% macro state(name) -%}
+<span class="pill state-{{ name }}">{{ name | replace("_", " ") }}</span>
+{%- endmacro %}
+
+{# A grader mark: present / partial / absent. #}
+{% macro mark(value) -%}
+<span class="mark-{{ value }}">{{ value }}</span>
+{%- endmacro %}
+
+{# An outcome pill: fail, pass with gaps, solid, complete, assisted, ungraded. #}
+{% macro outcome(value) -%}
+<span class="pill outcome-{{ value }}">{{ value | replace("_", " ") }}</span>
+{%- endmacro %}
+
+{# The empty-state card. #}
+{% macro empty(text, hint="") -%}
+<div class="empty">{{ icon("info") }}<p>{{ text }}</p>{% if hint %}<p class="muted">{{ hint }}</p>{% endif %}</div>
+{%- endmacro %}

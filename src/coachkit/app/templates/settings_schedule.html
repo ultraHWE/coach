@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Schedule · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Schedule</h1>
+    <p class="muted">The schedule is computed by code (FSRS plus the prerequisite layer); here you set its targets. Nothing here edits <code>schedule.json</code>.</p>
+  </div>
+</header>
+
+<section class="card">
+  <h2>{{ ui.icon("clock") }} Daily load</h2>
+  <form method="post" action="/settings/schedule" class="settings-form">
+    <label>Minutes a day <input name="minutes" type="number" min="5" max="180" value="{{ minutes }}"></label>
+    <label>Target retention <input name="retention" type="number" step="0.01" min="{{ floor }}" max="0.99" value="{{ retention }}"></label>
+    <button type="submit">Save</button>
+  </form>
+  {% if sim %}<p class="muted">At this retention, the next 30 days average {{ sim.minutes_per_day_mean }} minutes a day (busiest day {{ sim.minutes_per_day_max }}), deadlines included.</p>{% endif %}
+  <h3>Minutes per item</h3>
+  <p class="muted">{% for k, v in table.items() %}<span class="pill">{{ k | replace("_", " ") }} {{ v }} min{% if k in measured %} · measured over {{ measured[k].samples }}{% endif %}</span> {% endfor %}</p>
+  <p class="muted small">Measured from your own attempts once there are three of a kind; until then, the defaults in <code>config/coach.yaml</code>.</p>
+</section>
+
+<section class="card">
+  <h2>{{ ui.icon("target") }} Deadlines <span class="hint">hold a share of a subject retained by a date</span></h2>
+  <form method="post" action="/settings/deadlines/add" class="settings-form">
+    <select name="subject">{% for s in subjects %}<option>{{ s }}</option>{% endfor %}</select>
+    <label>retained <input name="retention" type="number" step="0.01" min="0.5" max="0.99" value="0.9"></label>
+    <label>by <input name="day" type="date" min="{{ today }}" required></label>
+    <button type="submit">Set the deadline</button>
+  </form>
+  {% if plan %}
+  <table>
+    <thead><tr><th>Subject</th><th>Target</th><th>By</th><th class="num">Days left</th><th class="num">Scheduled items</th><th class="num">Coming up earlier</th><th class="num">Never reviewed</th><th></th></tr></thead>
+    <tbody>{% for d in plan %}<tr>
+      <td>{{ d.subject }}</td><td>{{ "%.0f" | format(d.retention * 100) }}%</td><td class="date">{{ d.date }}</td><td class="num">{{ d.days_left }}</td><td class="num">{{ d.items }}</td><td class="num">{{ d.earlier | length }}</td><td class="num">{{ d.never_reviewed }}</td>
+      <td><form method="post" action="/settings/deadlines/remove"><input type="hidden" name="subject" value="{{ d.subject }}"><button type="submit" class="quiet danger">Remove</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  <p class="muted small">An item whose predicted recall on the date would fall below the target comes up earlier: at the earliest day from which one more good review still carries it past the date at the target. Concepts never reviewed are not counted as held; learn them first.</p>
+  {% else %}<p class="muted">No deadlines. Use one for an exam, an interview or a certification date.</p>{% endif %}
+</section>
+{% endblock %}

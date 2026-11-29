@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "misconceptions.schema.json",
+  "title": "misconceptions.yaml",
+  "type": "object",
+  "required": [
+    "misconceptions"
+  ],
+  "properties": {
+    "misconceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "statement",
+          "concept",
+          "first_seen",
+          "times_seen",
+          "corrected"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "concept": {
+            "type": "string",
+            "description": "slug",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "first_seen": {
+            "type": "string",
+            "description": "attempt id"
+          },
+          "times_seen": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "corrected": {
+            "type": "boolean"
+          },
+          "corrected_cold_passes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_seen": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

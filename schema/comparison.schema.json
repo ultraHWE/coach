@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comparison.schema.json",
+  "title": "Compare-mode record frontmatter",
+  "description": "The YAML frontmatter of comparisons/{date}-{name}.md. The body holds the files × attributes table, the named patterns, the outliers, the user's answer and the grade. Input files are copied beside the record.",
+  "type": "object",
+  "required": ["name", "date", "variant", "files", "patterns"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "date": { "type": "string", "format": "date" },
+    "variant": { "enum": ["assessed", "guided"] },
+    "files": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+          "path": { "type": "string", "description": "copy beside the record, relative to the workspace" },
+          "kind": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "attributes": { "type": "array", "items": { "type": "string" }, "description": "the columns of the comparison table" },
+    "patterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "the recurring_pattern concept proposed or confirmed for it" },
+          "uses": { "type": "array", "items": { "type": "string" }, "description": "concept slugs the pattern uses" },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "which input files show it" },
+          "found_by_user": { "type": "boolean" }
+        }
+      }
+    },
+    "outliers": { "type": "array", "items": { "type": "object", "required": ["path", "why"], "properties": { "path": { "type": "string" }, "why": { "type": "string" } } } },
+    "attempt": { "type": "string", "description": "attempts/… the graded answer" }
+  }
+}

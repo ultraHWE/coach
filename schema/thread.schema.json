@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "thread.schema.json",
+  "title": "Thread frontmatter",
+  "description": "The YAML frontmatter of threads/{slug}.md (confirmed) or inbox/threads/{slug}.md (proposed). A thread is a curated route through the graph that answers one understander's question across subjects: rows are stages, columns group subjects, cells hold concepts as [[wikilinks]]. The body says why these belong together and names the gaps.",
+  "type": "object",
+  "required": ["slug", "name", "question", "columns", "stages", "cells", "confirmed"],
+  "properties": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "question": { "type": "string", "minLength": 1, "description": "the question the thread answers, in the learner's words" },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "subjects"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "name": { "type": "string", "minLength": 1 },
+          "subjects": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "name": { "type": "string", "minLength": 1 },
+          "question": { "type": "string" }
+        }
+      }
+    },
+    "cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "column", "concepts"],
+        "properties": {
+          "stage": { "type": "string" },
+          "column": { "type": "string" },
+          "concepts": { "type": "array", "items": { "type": "string", "pattern": "^\\[\\[.+\\]\\]$" } }
+        }
+      }
+    },
+    "principles": { "type": "array", "items": { "type": "string", "pattern": "^\\[\\[.+\\]\\]$" }, "description": "the principle concepts the thread runs on, shown as its spine" },
+    "confirmed": { "type": "boolean" },
+    "proposed_in": { "type": "string" },
+    "created": { "type": "string", "format": "date" },
+    "tags": { "type": "array", "items": { "type": "string" } }
+  }
+}

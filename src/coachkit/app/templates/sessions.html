@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Sessions · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Sessions</h1>
+    <p class="muted">The summary written at the end of each session, from <code>sessions/</code>.</p>
+  </div>
+</header>
+
+{% if not items %}
+<section class="card">{{ ui.empty("No sessions yet.", "Start one on the Session page. The wrap-up writes sessions/{date}.md.") }}</section>
+{% else %}
+<section class="card">
+  <table>
+    <thead><tr><th>Date</th><th class="num">Minutes</th><th class="num">Items</th><th>Outcomes</th><th>Next</th></tr></thead>
+    <tbody>
+    {% for s in items %}
+    <tr>
+      <td class="date"><a href="/sessions/{{ s.name }}">{{ s.date }}</a>{% if s.problem %} <span class="warn">{{ s.problem }}</span>{% endif %}</td>
+      <td class="num">{{ s.front.get("minutes", "–") }}</td>
+      <td class="num">{{ s.front.get("items", []) | length }}</td>
+      <td>{% for it in s.front.get("items", []) %}{{ ui.outcome(it.outcome) }} {% endfor %}</td>
+      <td class="muted">{{ s.front.get("next", "") | short(120) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

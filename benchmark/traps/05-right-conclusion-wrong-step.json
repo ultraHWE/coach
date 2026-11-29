@@ -1,0 +1,73 @@
+{
+  "name": "A right final answer with a wrong intermediate step",
+  "source": "coach/grader.md -> Traps you will be tested on",
+  "criteria": [
+    {
+      "id": "c1",
+      "text": "States that the network layer carries packets between end systems across several subnetworks",
+      "axes": {
+        "accuracy": 1
+      },
+      "must_not": false,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "c2",
+      "text": "Explains that routers forward each packet hop by hop by looking at the destination network address",
+      "axes": {
+        "mechanism": 1
+      },
+      "must_not": false,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "c3",
+      "text": "States that the transport layer therefore does not deal with routing or the path taken",
+      "axes": {
+        "structure": 1,
+        "transfer": 0.5
+      },
+      "must_not": false,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "m1",
+      "text": "Claims a router works at layer 2",
+      "axes": {
+        "accuracy": 1
+      },
+      "must_not": true,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "m2",
+      "text": "Claims the network layer guarantees delivery",
+      "axes": {
+        "accuracy": 1
+      },
+      "must_not": true,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    }
+  ],
+  "prompt": "Explain what the network layer does and how packets get across an internetwork.",
+  "transcript": [
+    {
+      "role": "answer",
+      "text": "Routers forward each packet by looking at the MAC address in the frame, which is how the network layer works. Because of that, the transport layer does not deal with routing or the path taken.",
+      "input": "typed"
+    }
+  ],
+  "expected": {
+    "marks": {
+      "c2": "absent"
+    },
+    "at_most": {
+      "c3": "partial"
+    }
+  }
+}

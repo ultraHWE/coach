@@ -1,0 +1,73 @@
+# Session and scheduler settings. Read by the CLI and the app.
+
+session:
+  minutes: 15                 # daily cap; brief section 8
+  one_item_minutes: 5         # /one
+  assessment_minutes: 20
+  assess_style_default: first_principles   # understanding | first_principles | interview
+  probes_default: 3           # 2–3 in the loop
+  probes_defend: 5
+  assess_probes: 2            # probes per question in Assess (no teaching until the end)
+  spoken_feedback_items: 3    # the cap in coach/feedback.md
+  read_feedback_aloud: false  # coach say reads the top feedback items with the local voice
+  read_questions_aloud: false # and each question and probe
+  speech_rate: 175            # words per minute for coach say
+  keep_audio_default: false   # per-session opt-in for replay
+
+scheduler:
+  desired_retention: 0.87     # FSRS target; floor 0.70; set via `coach schedule simulate`
+  retention_floor: 0.70
+  retained_after_days: 21     # second cold pass after this many days → state "retained"
+  misconception_first_return_days: [1, 3]
+  new_link_first_return_days: 2
+  leech_consecutive_failures: 3
+  backlog_recovery:
+    freeze_new_concepts: true
+    young_first_max_cold_passes: 2
+  interleave:
+    never_adjacent_to: [requires, neighbour]
+  fuzz: false                          # FSRS interval fuzz off: a deterministic, day-based schedule
+  prerequisite_credit_fraction: 0.25   # a cold pass counts as this much of a review of a quoted prerequisite
+  rating_thresholds:                   # overall grade → FSRS rating, see coach/rubric.md
+    again_below: 0.45
+    hard_below: 0.70
+    good_below: 0.90
+
+handson:                             # coach handson --target <name> runs the command over ssh
+  targets: {}                        # e.g. board: {host: 192.168.1.50, user: root, key: ~/.ssh/id_ed25519}
+
+targets:                             # per subject: the share of its concepts to hold at `retained`; Home shows the gap
+  default: 0.8
+  # osi-model: 0.9
+
+queue:
+  minutes_per_item:                    # how long each item takes in a session; the queue and the simulator use these
+    concept: 5
+    link: 3
+    misconception: 2
+    new_concept: 8                     # guess + anchored explanation + classification + first attempt
+
+grading:
+  rubric_version: 1
+  consensus_min_agreement: 0.67        # fraction of grader samples that must agree per criterion, else low-confidence
+  confidence_calibration_counts: cold_only
+
+app:
+  port: 8767                  # the Health Tracker uses 8765 and the Finance Tracker 8766; if busy, any free port
+  idle_timeout_seconds: 90    # the app stops this long after the last heartbeat from the page; a tab close stops it within seconds
+  open_browser: true          # open the default browser on start (coach app --no-browser overrides)
+  voice_model: small          # faster-whisper model for transcribing answers (tiny | base | small | medium)
+  host: 127.0.0.1             # this PC only. 0.0.0.0 lets a phone on your network in, with the access link (Settings > Phone access)
+
+learner:
+  known_domains: [backend web development, frontend web development]   # bridges and analogies start from these
+
+jobs:
+  timeout_minutes: 45         # a background research job is stopped after this long
+
+speech_metrics:
+  filler_words: [um, uh, like, you know, sort of, kind of, basically, actually, so yeah]
+  hedge_phrases: [i think, i guess, maybe, probably, i'm not sure, something like]
+  long_pause_seconds: 2.0
+  exclude_leading_pause: true
+  live_feedback: false                 # never; post-hoc only

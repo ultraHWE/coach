@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Territory · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Territory</h1>
+    <p class="muted">Every subject as a region, every concept as a cell, coloured by how at ease you are with it (your graded answers) and fading as predicted recall drops. Drag the slider to replay the last 90 days.</p>
+  </div>
+</header>
+
+<section class="card">
+  <div class="legend"><span class="cell band-none"></span> not graded <span class="cell band-low"></span> low <span class="cell band-mid"></span> mid <span class="cell band-high"></span> high · faded = recall dropping</div>
+  {% if data.first_day %}
+  <div class="timelapse">
+    <label>Day <input type="range" id="day" min="0" max="90" value="90"></label>
+    <span id="day-label" class="muted">today</span>
+    <button type="button" id="play" class="quiet">{{ ui.icon("play") }} Replay</button>
+  </div>
+  {% endif %}
+  <div class="regions">
+    {% for region in data.regions %}
+    <div class="region">
+      <h3>{{ region.subject }} <span class="hint">{{ region.known }} / {{ region.cells | length }}</span></h3>
+      <div class="cells">
+        {% for c in region.cells %}<a class="cell band-{{ c.band }}" href="/concepts/{{ c.slug }}" title="{{ c.name }}{% if c.recall is not none %} · recall {{ '%.0f' | format(c.recall * 100) }}%{% endif %}" data-events='{{ c.events | tojson }}' data-band="{{ c.band }}" style="opacity: {{ (0.35 + 0.65 * c.recall) | round(2) if c.recall is not none else 1 }}"></a>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<script>
+(function () {
+  var slider = document.getElementById("day");
+  if (!slider) { return; }
+  var label = document.getElementById("day-label"), cells = document.querySelectorAll(".cell[data-events]");
+  var today = new Date();
+  function iso(d) { return d.toISOString().slice(0, 10); }
+  function show(back) {
+    var d = new Date(today.getTime() - back * 86400000), day = iso(d);
+    label.textContent = back === 0 ? "today" : day;
+    cells.forEach(function (c) {
+      var events = JSON.parse(c.dataset.events || "[]"), band = "none";
+      events.forEach(function (e) { if (e[0] <= day) { band = e[1]; } });
+      if (back === 0) { band = c.dataset.band; }
+      c.className = "cell band-" + band;
+    });
+  }
+  slider.addEventListener("input", function () { show(90 - parseInt(slider.value, 10)); });
+  document.getElementById("play").addEventListener("click", function () {
+    var v = 0;
+    var t = setInterval(function () { slider.value = v; show(90 - v); v += 2; if (v > 90) { clearInterval(t); slider.value = 90; show(0); } }, 80);
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Trends · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Trends</h1>
+    <p class="muted">Rubric axes from cold attempts only, marked where the grader model changed; confidence calibration; speech metrics. Exposure, understanding, transfer and retention are kept apart.</p>
+  </div>
+</header>
+
+{% if not rows %}
+<section class="card">{{ ui.empty("No cold graded attempts yet.", "Trends start after the first graded session.") }}</section>
+{% else %}
+<div class="stats">
+  {% for axis in axes %}<div class="stat"><div class="value">{{ averages[axis] if averages[axis] is not none else "–" }}</div><div class="label">{{ axis }}, mean of 3</div></div>{% endfor %}
+</div>
+
+<section class="card">
+  <h2>{{ ui.icon("chart") }} Axis scores per cold attempt <span class="hint">0 to 3; a vertical line marks a change of grader model</span></h2>
+  {% if axis_chart %}<div class="chart-wrap">{{ axis_chart | safe }}</div>{% endif %}
+  <table>
+    <thead><tr><th>When</th><th>Concept</th>{% for axis in axes %}<th class="num">{{ axis[:4] }}</th>{% endfor %}<th class="num">overall</th><th>Grader</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    {% set a = r.attempt %}
+    <tr{% if r.grader_changed %} class="grader-change"{% endif %}>
+      <td class="date"><a href="/attempts/{{ a.id }}">{{ a.timestamp | day }}</a></td>
+      <td>{% if a.slug in index %}<a href="/concepts/{{ a.slug }}">{{ index[a.slug].name }}</a>{% else %}{{ a.slug }}{% endif %}</td>
+      {% for axis in axes %}<td class="num">{{ a.scores.get(axis, "–") }}</td>{% endfor %}
+      <td class="num">{{ "%.2f" | format(a.scores.overall) }}</td>
+      <td class="muted">{{ a.grader }}{% if r.grader_changed %} <span class="pill warn-pill">grader changed</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>{{ ui.icon("chart") }} By question difficulty <span class="hint">a lens is easy, medium or hard by its pass rate so far; scores are compared within a band</span></h2>
+  <table>
+    <thead><tr><th>Band</th><th class="num">Attempts</th>{% for axis in axes %}<th class="num">{{ axis[:4] }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for b, m in band_means.items() if m %}<tr><td>{{ b }}</td><td class="num">{{ bands[b] | length }}</td>{% for axis in axes %}<td class="num">{{ m[axis] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  {% if lens_rates %}<h3>Pass rate by question type</h3><p>{% for lens, r in lens_rates.items() %}<span class="pill">{{ lens | replace('_', ' ') }}: {{ "%.0f" | format(r.pass_rate * 100) }}% of {{ r.attempts }}</span> {% endfor %}</p>{% endif %}
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>{{ ui.icon("shield") }} Confidence calibration <span class="hint">cold ratings only</span></h2>
+    {% if calibration %}
+    <table>
+      <thead><tr><th>Your rating</th><th>Outcomes</th></tr></thead>
+      <tbody>{% for rating, outcomes in calibration.items() %}<tr><td>{{ rating }}/5</td><td>{% for o, n in outcomes.items() %}{{ ui.outcome(o) }} ×{{ n }} {% endfor %}</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="muted">Confident and wrong (rated 4 or 5, then failed): {{ confident_wrong }}.</p>
+    {% else %}<p class="muted">No cold confidence ratings yet.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{{ ui.icon("mic") }} Speech <span class="hint">delivery, not knowledge: these never enter the grade</span></h2>
+    {% if speech %}
+    <div class="chart-wrap">{{ wpm_chart | safe }}</div>
+    <div class="chart-wrap">{{ speech_chart | safe }}</div>
+    <table>
+      <thead><tr><th>When</th><th class="num">wpm</th><th class="num">fillers</th><th class="num">hedges</th><th class="num">pauses</th></tr></thead>
+      <tbody>{% for a in speech %}{% set s = a.data.speech_metrics %}<tr><td class="date"><a href="/attempts/{{ a.id }}">{{ a.timestamp | day }}</a></td><td class="num">{{ s.words_per_minute | round | int if s.words_per_minute is defined else "–" }}</td><td class="num">{{ s.filler_count }}</td><td class="num">{{ s.hedge_count }}</td><td class="num">{{ s.long_pauses }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p class="muted">No spoken attempts yet (Phase 4 adds the voice helper).</p>{% endif %}
+  </section>
+</div>
+{% endif %}
+{% endblock %}

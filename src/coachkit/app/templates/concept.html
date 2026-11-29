@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}{{ concept.name }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/concepts">Concepts</a> › {{ concept.name }}</p>
+<header class="page">
+  <div>
+    <h1>{{ concept.name }}</h1>
+    <p class="muted"><a href="/graph?center={{ concept.slug }}">{{ ui.icon("graph") }} graph</a> · {{ concept.kind | replace("_", " ") }} · {{ concept.layer | replace("_", " ") }} · {{ concept.subjects | join(", ") }} · source confidence {{ concept.source_confidence }} · {{ ui.state(concept.state) }}{% for t in concept.tags %} <a class="pill" href="/concepts?tag={{ t }}">#{{ t }}</a>{% endfor %}{% if not concept.confirmed %} <span class="pill warn-pill">proposed, not yet approved</span>{% endif %}{% if personal or concept.source_confidence == "personal" %} <span class="pill personal-pill" title="part of this concept rests on your own material, not public sources">from your own material</span>{% endif %}</p>
+    <p class="recall">{{ ui.icon("clock") }} {{ recall_line }}</p>
+  </div>
+</header>
+
+{% if concept.confirmed %}
+<div class="actions concept-actions">
+  {% if concept.state in ("unseen", "introduced") %}<form method="post" action="/session/learn"><input type="hidden" name="slug" value="{{ concept.slug }}"><button type="submit">{{ ui.icon("play") }} Learn this</button></form>{% endif %}
+  <form method="post" action="/session/quiz"><input type="hidden" name="slugs" value="{{ concept.slug }}"><input type="hidden" name="label" value="Quiz: {{ concept.name }}"><button type="submit" class="{{ 'quiet' if concept.state in ('unseen', 'introduced') else '' }}">{{ ui.icon("mic") }} Quiz me on this</button></form>
+  {% if path %}<form method="post" action="/session/quiz"><input type="hidden" name="slugs" value="{{ (path + [concept.slug]) | join(',') }}"><input type="hidden" name="label" value="Quiz on the path to {{ concept.name }}: {{ path | length + 1 }} concepts, prerequisites first."><button type="submit" class="quiet">Quiz me on the path to this ({{ path | length + 1 }})</button></form>{% endif %}
+  <a class="button quiet" href="/session?mode=challenge">Challenge me</a>
+  <a class="button quiet" href="/goals?target={{ concept.slug }}">{{ ui.icon("target") }} Make it a goal</a>
+</div>
+{% endif %}
+
+{% if concept.problem %}<div class="banner">{{ ui.icon("warn") }}<span>This file could not be parsed: {{ concept.problem }}. Run <code>coach validate concepts/{{ concept.slug }}.md</code>.</span></div>{% endif %}
+
+<div class="two-col">
+  <div>
+    <section class="card">
+      <h2>{{ ui.icon("doc") }} Definition and notes</h2>
+      <div class="prose">{{ concept.body | markdown | safe }}</div>
+    </section>
+
+    <section class="card">
+      {% if not show_criteria %}
+      <h2>{{ ui.icon("eye") }} What a strong explanation contains</h2>
+      <p class="muted">Hidden until your first cold attempt, so that answer is recall, not recognition. Study from the notes above; the criteria open here once you have been graded cold.</p>
+      <p><a class="button quiet" href="/concepts/{{ concept.slug }}?reveal=1">Show them anyway</a></p>
+      {% else %}
+      <h2>{{ ui.icon("list") }} What a strong explanation contains <span class="hint">criteria version {{ concept.front.get("criteria_version", "?") }}; the grader marks each point present, partial or absent with a quote from your words</span></h2>
+      {% set points = concept.criteria | rejectattr("must_not") | list %}
+      {% set wrong = concept.criteria | selectattr("must_not") | list %}
+      {% if points %}
+      {% set has_slots = points | selectattr("slot") | list | length > 0 %}
+      {% if has_slots %}
+      {% for slot in slots %}{% set group = points | selectattr("slot", "equalto", slot) | list %}{% if group %}
+      <h3>{{ slot_titles[slot] }}</h3>
+      <ul class="points">{% for c in group %}<li><span class="cid">{{ c.id }}</span> {{ c.text }}{% if c.audience_variant %}<div class="muted">to a newcomer: {{ c.audience_variant }}</div>{% endif %}{% if c.source_confidence == "personal" %} <span class="pill personal-pill">your own material</span>{% elif c.source_confidence and c.source_confidence != "solid" %} <span class="pill warn-pill">{{ c.source_confidence }} source</span>{% endif %}</li>{% endfor %}</ul>
+      {% endif %}{% endfor %}
+      {% set unslotted = points | rejectattr("slot") | list %}
+      {% if unslotted %}<h3>Also</h3><ul class="points">{% for c in unslotted %}<li><span class="cid">{{ c.id }}</span> {{ c.text }}</li>{% endfor %}</ul>{% endif %}
+      {% else %}
+      <ul class="points">{% for c in points %}<li><span class="cid">{{ c.id }}</span> {{ c.text }}{% if c.audience_variant %}<div class="muted">to a newcomer: {{ c.audience_variant }}</div>{% endif %}{% if c.source_confidence == "personal" %} <span class="pill personal-pill">your own material</span>{% elif c.source_confidence and c.source_confidence != "solid" %} <span class="pill warn-pill">{{ c.source_confidence }} source</span>{% endif %}</li>{% endfor %}</ul>
+      <p class="muted">These criteria are version 1, written as a checklist; a four-slot revision (why it exists, how it works, where it breaks, what it needs and enables) is proposed under Proposals.</p>
+      {% endif %}
+      {% if wrong %}<p class="not-list">{% for m in wrong %}<span class="pill not">not: {{ m.text | replace('"', '') | replace("Claims that ", "") | replace("Claims ", "") }}</span> {% endfor %}</p>{% endif %}
+      <details class="explain"><summary>Axes and sources</summary>
+      <table>
+        <thead><tr><th>Id</th><th>Axes</th><th>Source</th></tr></thead>
+        <tbody>{% for c in concept.criteria %}<tr><td><code>{{ c.id }}</code>{% if c.slot %} <span class="muted">{{ c.slot }}</span>{% endif %}</td><td>{% for axis, w in (c.axes or {}).items() %}<span class="pill">{{ axis }} {{ w }}</span>{% endfor %}</td><td class="muted">{{ c.source }}</td></tr>{% endfor %}</tbody>
+      </table>
+      </details>
+      {% else %}<p class="muted">No criteria in the file.</p>{% endif %}
+      {% if concept.front.get("sample_prompts") %}
+      <h3>The kind of question you will get</h3>
+      <ul class="plain">{% for sp in concept.front.sample_prompts %}<li><span class="pill">{{ sp.lens | replace("_", " ") }}</span> <span class="speakable">{{ sp.text }}</span> <button type="button" class="speak quiet" title="read aloud">{{ ui.icon("play") }}</button></li>{% endfor %}</ul>
+      {% endif %}
+      {% endif %}
+    </section>
+
+    {% if false_friends %}
+    <section class="card">
+      <h2>{{ ui.icon("warn") }} Same word, another field <span class="hint">check whether it means the same thing there</span></h2>
+      <ul class="plain">{% for f in false_friends %}{% set other = f.b if f.a.slug == concept.slug else f.a %}<li><strong>{{ f.terms | join(", ") }}</strong>: here vs <a href="/concepts/{{ other.slug }}">{{ other.name }}</a> <span class="muted">({{ other.subjects | join(", ") }})</span>{% if f.why %}<div class="muted">{{ f.why }}</div>{% endif %}{% if f.breaks_where %}<div class="muted">breaks where: {{ f.breaks_where }}</div>{% endif %}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>{{ ui.icon("link") }} Links</h2>
+      {% if links_out or yaml_links %}
+      {% for type, targets in links_out.items() %}
+      <h3>{{ type | replace("_", " ") }}</h3>
+      <nav class="chips">{% for t in targets %}{% if t.slug %}<a href="/concepts/{{ t.slug }}">{{ t.name }}</a>{% else %}<a class="missing" title="no concept file yet">{{ t.name }}</a>{% endif %}{% endfor %}</nav>
+      {% endfor %}
+      {% if yaml_links %}
+      <h3>in links.yaml</h3>
+      <ul class="plain">{% for lk in yaml_links %}<li>{{ lk.type | replace("_", " ") }}: <a href="/concepts/{{ lk.from }}">{{ index[lk.from].name if lk.from in index else lk.from }}</a> → <a href="/concepts/{{ lk.to }}">{{ index[lk.to].name if lk.to in index else lk.to }}</a>{% if not lk.confirmed %} <span class="pill warn-pill">proposed</span>{% endif %}<div class="muted">{{ lk.justification }}</div></li>{% endfor %}</ul>
+      {% endif %}
+      {% else %}<p class="muted">No links. A concept with no confirmed link is flagged on the <a href="/graph">Graph</a> page.</p>{% endif %}
+    </section>
+
+    <section class="card">
+      <h2>{{ ui.icon("link") }} Mentioned in <span class="hint">backlinks beyond the typed links</span></h2>
+      {% if backlinks.bodies %}<h3>Other concepts' notes</h3><nav class="chips">{% for b in backlinks.bodies %}<a href="/concepts/{{ b.slug }}">{{ b.name }}</a>{% endfor %}</nav>{% endif %}
+      {% if backlinks.attempts %}<h3>Your answers and feedback</h3><ul class="plain">{% for a in backlinks.attempts %}<li><a href="/attempts/{{ a.id }}">{{ a.when }} · {{ a.slug }}</a> {{ ui.outcome(a.outcome) }}<div class="muted">{{ a.snippet }}</div></li>{% endfor %}</ul>{% endif %}
+      {% if backlinks.sessions %}<h3>Sessions</h3><ul class="plain">{% for s in backlinks.sessions %}<li><a href="/sessions/{{ s.name }}">{{ s.date }}</a><div class="muted">{{ s.snippet }}</div></li>{% endfor %}</ul>{% endif %}
+      {% if backlinks.reports %}<h3>Reports</h3><ul class="plain">{% for r in backlinks.reports %}<li><a href="/reports/{{ r.kind }}/{{ r.name }}">{{ r.name }}</a><div class="muted">{{ r.snippet }}</div></li>{% endfor %}</ul>{% endif %}
+      {% if not (backlinks.bodies or backlinks.attempts or backlinks.sessions or backlinks.reports) %}<p class="muted">Not mentioned anywhere else yet.</p>{% endif %}
+    </section>
+
+    <section class="card">
+      <h2>{{ ui.icon("quote") }} Last grade</h2>
+      {% if last_graded %}
+      {% set g = last_graded.grading %}
+      <p><a href="/attempts/{{ last_graded.id }}">{{ last_graded.timestamp | day }}</a> · {{ last_graded.mode }} · {{ ui.outcome(last_graded.outcome) }}{% if last_graded.scores %} · overall {{ "%.2f" | format(last_graded.scores.overall) }}{% endif %}{% if g.low_confidence %} <span class="pill warn-pill">low confidence</span>{% endif %}</p>
+      <ul class="marks">
+        {% for m in g.marks %}<li>{{ ui.mark(m.mark) }} <code>{{ m.id }}</code>{% if m.quote %} <q>{{ m.quote }}</q>{% else %} <span class="muted">absent</span>{% endif %}</li>{% endfor %}
+      </ul>
+      <p class="muted">Graded by {{ last_graded.grader }}.</p>
+      {% else %}<p class="muted">Not graded yet.</p>{% endif %}
+    </section>
+
+    <section class="card">
+      <h2>{{ ui.icon("clock") }} Schedule</h2>
+      {% if schedule_item %}
+      <p>Due {{ schedule_item.due | day }} · state {{ schedule_item.state }} · {{ schedule_item.get("cold_passes", 0) }} cold pass{{ "" if schedule_item.get("cold_passes", 0) == 1 else "es" }} · {{ schedule_item.get("lapses", 0) }} lapse{{ "" if schedule_item.get("lapses", 0) == 1 else "s" }}</p>
+      <p class="muted">{{ recall_line }} · <a href="/advanced#{{ concept.slug }}">scheduler internals</a></p>
+      {% else %}<p class="muted">Not in the schedule yet. The scheduler adds it after the first attempt.</p>{% endif %}
+    </section>
+
+    {% if misconceptions %}
+    <section class="card">
+      <h2>{{ ui.icon("warn") }} Misconceptions</h2>
+      <ul class="plain">{% for m in misconceptions %}<li>{{ m.statement }} <span class="muted">seen {{ m.times_seen }}×{% if m.corrected %}, corrected{% endif %}</span></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>{{ ui.icon("chart") }} Comfort over time <span class="hint">how at ease you are with this concept, from your graded answers only; nothing here is shown to the grader</span></h2>
+      {% if curve.count %}
+      <p>Now <span class="pill band-{{ comfort_band }}">{{ "%.0f" | format(curve.now * 100) }}%</span>{% if not curve.from_cold %} <span class="muted">(assisted; no cold attempt yet)</span>{% endif %}{% if curve.change is not none %} · {{ "%+.0f" | format(curve.change * 100) }} points since the first cold attempt{% endif %} · {{ curve.count }} graded attempt(s)</p>
+      {{ comfort_chart | safe }}
+      {% else %}<p class="muted">Not graded yet. The first graded answer starts the curve.</p>{% endif %}
+      <h2>{{ ui.icon("mic") }} Attempts <span class="hint">{{ attempts | length }}</span></h2>
+      {% if attempts %}
+      <ul class="plain">{% for a in attempts %}<li><a href="/attempts/{{ a.id }}">{{ a.timestamp | day }}</a> · {{ a.mode }} · {{ ui.outcome(a.outcome) }}{% if not a.cold %} <span class="muted">assisted</span>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">None yet.</p>{% endif %}
+    </section>
+
+    <section class="card soft">
+      <h2>{{ ui.icon("warn") }} Delete this concept</h2>
+      <p class="muted">Removes it from the graph: its links go, other concepts and threads stop naming it, its schedule items and misconceptions are dropped. Your attempts stay as history and the file is kept in <code>inbox/deleted/</code>. Type <code>{{ concept.slug }}</code> to confirm.</p>
+      <form method="post" action="/actions/concept/{{ concept.slug }}/delete" class="inline"><input name="confirm" placeholder="{{ concept.slug }}" autocomplete="off"><button type="submit" class="quiet danger">Delete</button></form>
+    </section>
+
+    <section class="card soft">
+      <h2>{{ ui.icon("layers") }} Go one layer deeper</h2>
+      {% if just_requested %}<div class="banner ok">{{ ui.icon("shield") }}<span>Started: a research job proposes its parts and mechanisms for your approval. Follow it under <a href="/jobs">Inbox &gt; Research jobs</a>.</span></div>{% endif %}
+      {% if concept.layer == "opened" %}
+      <p class="muted">This concept is already opened; its parts are the concepts marked <em>part of</em> it.</p>
+      {% elif deeper_requested and not just_requested %}
+      <p class="muted">Already requested; see <a href="/jobs">Inbox &gt; Research jobs</a>.</p>
+      {% else %}
+      <p class="muted">You are assessed on what this black box does, why it exists and what it needs and provides. Ask for its internals and a background research job proposes them as part-of children.</p>
+      <form method="post" action="/concepts/{{ concept.slug }}/deeper"><button type="submit">{{ ui.icon("layers") }} Go one layer deeper</button></form>
+      {% endif %}
+      <p class="muted small">Or <a href="/jobs?kind=diagrams&amp;arg={{ concept.slug }}">propose a mechanism diagram</a> for this concept.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

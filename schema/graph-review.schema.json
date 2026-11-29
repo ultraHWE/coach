@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "graph-review.schema.json",
+  "title": "Graph review frontmatter",
+  "description": "The YAML frontmatter of graph-reviews/{date}-{subject}.md. The body holds the proposals (merges, links in both directions, cross-topic same-principle links, reclassifications, orphans) and the user's decision on each.",
+  "type": "object",
+  "required": ["subject", "date", "decisions"],
+  "properties": {
+    "subject": { "type": "string", "minLength": 1 },
+    "date": { "type": "string", "format": "date" },
+    "trigger": { "enum": ["add-subject", "review-graph", "open-layer"] },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "what", "decision"],
+        "properties": {
+          "kind": { "enum": ["concept", "link", "merge", "rename", "move", "orphan", "criteria", "layer"] },
+          "what": { "type": "string" },
+          "decision": { "enum": ["approved", "rejected", "changed", "deferred"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "added": { "type": "array", "items": { "type": "string" }, "description": "concept slugs added" },
+    "merged": { "type": "array", "items": { "type": "string" } },
+    "relinked": { "type": "array", "items": { "type": "string" }, "description": "link ids added or changed" },
+    "moved": { "type": "array", "items": { "type": "string" } },
+    "cross_topic_links": { "type": "array", "items": { "type": "string" }, "description": "link ids that join two subjects" }
+  }
+}

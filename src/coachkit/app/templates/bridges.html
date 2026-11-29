@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}From what you know · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>From what you know</h1>
+    <p class="muted">The bridge into each concept from something you already know, always with where the comparison stops working, and the terms two fields share, which may not mean the same thing.</p>
+  </div>
+</header>
+
+<nav class="chips">
+  <a href="/bridges" class="{{ 'active' if not subject else '' }}">all</a>
+  {% for s in subjects %}<a href="/bridges?subject={{ s }}" class="{{ 'active' if s == subject else '' }}">{{ s }}</a>{% endfor %}
+</nav>
+
+{% if friends %}
+<section class="card">
+  <h2>{{ ui.icon("warn") }} Same word, two fields <span class="hint">{{ friends | length }} linked pairs that share a term; check whether it means the same thing in both (the false friends)</span></h2>
+  <ul class="plain">{% for f in friends %}<li>
+    <strong>{{ f.terms | join(", ") }}</strong>:
+    <a href="/concepts/{{ f.a.slug }}">{{ f.a.name }}</a> <span class="muted">({{ f.a.subjects | join(", ") }})</span>
+    vs <a href="/concepts/{{ f.b.slug }}">{{ f.b.name }}</a> <span class="muted">({{ f.b.subjects | join(", ") }})</span>
+    {% if f.why %}<div class="muted">{{ f.why }}</div>{% endif %}
+    {% if f.breaks_where %}<div class="muted">breaks where: {{ f.breaks_where }}</div>{% endif %}
+  </li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ ui.icon("bridge") }} Bridges <span class="hint">{{ rows | length }} concepts</span></h2>
+  {% for r in rows %}
+  <div class="bridge">
+    <h3><a href="/concepts/{{ r.slug }}">{{ r.name }}</a> <span class="hint">{{ r.subjects | join(", ") }} · {{ r.state }}</span></h3>
+    {% if r.nearest %}<p>{{ r.nearest | markdown | striptags }}</p>{% endif %}
+    {% for a in r.analogies %}<p class="muted">Like <strong>{{ a.target }}</strong>{% if a.breaks_where %}; it breaks where {{ a.breaks_where }}{% endif %}</p>{% endfor %}
+  </div>
+  {% else %}{{ ui.empty("No bridges yet.", "Concept bodies carry a 'nearest thing you already know' paragraph; analogies live in their frontmatter.") }}{% endfor %}
+</section>
+{% endblock %}

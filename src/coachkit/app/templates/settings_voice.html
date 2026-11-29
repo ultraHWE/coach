@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Voice · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Voice</h1>
+    <p class="muted">Answers are transcribed on this PC with faster-whisper, whatever the tutor runs on. The first transcription downloads the model once.</p>
+  </div>
+</header>
+<section class="card">
+  <form method="post" action="/settings/voice" class="settings-form stacked">
+    <label>Transcription model <select name="model">{% for m in ("tiny", "base", "small", "medium") %}<option {{ "selected" if m == model else "" }}>{{ m }}</option>{% endfor %}</select> <span class="muted">small is the balance on this laptop; medium is more accurate and slower</span></label>
+    <label><input type="checkbox" name="keep" value="1" {{ "checked" if keep else "" }}> Keep the audio of each answer by default (for replay beside the grade)</label>
+    <label><input type="checkbox" name="read_questions" value="1" {{ "checked" if read_questions else "" }}> Read questions and probes aloud</label>
+    <label><input type="checkbox" name="read_feedback" value="1" {{ "checked" if read_feedback else "" }}> Read the top feedback aloud</label>
+    <button type="submit">Save</button>
+  </form>
+</section>
+{% endblock %}

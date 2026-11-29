@@ -1,0 +1,111 @@
+"""Progress > Grader trust and Scheduler internals.
+
+Grader trust: how often the grader agrees with your own marks (the hand-graded set, which every
+per-criterion dispute adds to), the benchmark runs over time, a warning when the grader changed
+since the last run, and the low-confidence grades waiting for a re-grade. Scheduler internals:
+every schedule item with its FSRS stability, difficulty and recall (the brief's advanced view)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+
+from ... import benchmark, records, scheduler
+from ...config import load_coach
+from ...providers import ProviderError, build_provider
+from .common import paths_of, render
+
+router = APIRouter()
+
+
+def dispute_agreement(paths) -> dict:
+    """From every dispute with per-criterion marks: how many marks the grader and you agreed on."""
+    marks = agreed = disputes = 0
+    for a in records.list_attempts(paths):
+        g = a.grading or {}
+        mine = g.get("dispute_marks")
+        if not mine:
+            continue
+        disputes += 1
+        history = a.data.get("grading_history") or []
+        original = history[0] if history else g
+        grader = {m.get("id"): m.get("mark") for m in original.get("marks") or []}
+        for cid, mark in mine.items():
+            if cid in grader:
+                marks += 1
+                agreed += grader[cid] == mark
+    return {
+        "disputes": disputes,
+        "marks": marks,
+        "agreed": agreed,
+        "rate": round(agreed / marks, 3) if marks else None,
+    }
+
+
+@router.get("/grader", response_class=HTMLResponse)
+def grader_page(request: Request) -> HTMLResponse:
+    paths = paths_of(request)
+    try:
+        current = build_provider(paths, "grader").label
+        problem = None
+    except ProviderError as e:
+        current, problem = None, str(e)
+    runs = benchmark.history(paths)
+    last = runs[-1] if runs else None
+    changed = bool(last and current and last["grader"] != current)
+    folder = paths.root / "benchmark" / "transcripts"
+    hand_graded = (
+        sorted(f.name for f in folder.glob("*.user_marks.json")) if folder.is_dir() else []
+    )
+    low = [
+        a
+        for a in records.list_attempts(paths)
+        if (a.grading or {}).get("low_confidence") and not (a.grading or {}).get("disputed")
+    ]
+    return render(
+        request,
+        "grader.html",
+        current=current,
+        problem=problem,
+        runs=list(reversed(runs)),
+        last=last,
+        changed=changed,
+        hand_graded=hand_graded,
+        disputes=dispute_agreement(paths),
+        low=low[:20],
+    )
+
+
+@router.get("/advanced", response_class=HTMLResponse)
+def advanced(request: Request) -> HTMLResponse:
+    paths = paths_of(request)
+    cfg = load_coach(paths)
+    data = scheduler.load_schedule(paths, cfg)
+    sched = scheduler.make_scheduler(cfg, data)
+    now = scheduler.now_utc()
+    index = records.concept_index(records.list_concepts(paths))
+    rows = []
+    for it in sorted(data.get("items") or [], key=lambda i: str(i.get("due") or "")):
+        rows.append(
+            {
+                "key": it.get("key"),
+                "type": it.get("item_type"),
+                "name": index[it["key"]].name if it.get("key") in index else it.get("key"),
+                "state": it.get("state"),
+                "due": it.get("due"),
+                "stability": it.get("stability"),
+                "difficulty": it.get("difficulty"),
+                "recall": scheduler.retrievability(sched, it, now),
+                "reps": it.get("reps", 0),
+                "lapses": it.get("lapses", 0),
+                "cold_passes": it.get("cold_passes", 0),
+            }
+        )
+    return render(
+        request,
+        "advanced.html",
+        rows=rows,
+        retention=data.get("desired_retention")
+        or (cfg.get("scheduler") or {}).get("desired_retention"),
+        parameters=bool(data.get("fsrs_parameters")),
+    )

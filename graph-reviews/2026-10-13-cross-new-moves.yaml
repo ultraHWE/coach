@@ -1,0 +1,6 @@
+# Proposed reclassifications from the cross-subject graph review (2026-10-13). from_kind equals the file's current kind.
+moves:
+- slug: data-centric-mission-platform
+  from_kind: definition
+  to_kind: design_pattern
+  justification: the file's own name and definition describe a pattern ('the pattern fixes a small set of shared record types as the only interface... and replicates the model across a network of nodes'), composed from global-data-space, entities-tracks and intent-based-tasking with Lattice as the public example; it is a reusable architecture, like publish-subscribe-decoupling and zero-trust-between-nodes, which are filed as design_pattern, not a definition of a term like ddil-environment-and-the-edge-cloud-split or global-data-space

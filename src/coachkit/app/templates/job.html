@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ job.label }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/jobs">Research jobs</a> › {{ job.id }}</p>
+<header class="page">
+  <div>
+    <h1>{{ job.label }}{% if job.arg %}: {{ job.arg }}{% endif %}</h1>
+    <p class="muted"><span id="job-status" class="pill job-{{ job.status }}">{{ job.status | replace("-", " ") }}</span> queued {{ job.created | day }} {{ job.created | clock }}{% if job.seconds %} · ran {{ (job.seconds / 60) | round(1) }} min{% endif %}</p>
+  </div>
+  {% if job.status in ("queued", "running") %}
+  <form method="post" action="/jobs/{{ job.id }}/kill"><button type="submit" class="danger">Stop the job</button></form>
+  {% endif %}
+</header>
+
+{% if job.error %}<div class="banner">{{ ui.icon("warn") }}<span>{{ job.error }}</span></div>{% endif %}
+{% if job.reverted %}<div class="banner">{{ ui.icon("shield") }}<span>The job changed {{ job.reverted | length }} approved record(s); they were restored: {{ job.reverted | join(", ") }}</span></div>{% endif %}
+
+{% if job.pending %}
+<section class="card">
+  <h2>{{ ui.icon("inbox") }} Waiting for your decision <span class="hint">{{ job.pending | length }}</span></h2>
+  <ul class="plain">{% for p in job.pending %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+  <p><a class="button" href="/proposals">Decide on the Proposals page</a></p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ ui.icon("clock") }} Progress <span class="hint" id="job-last">{{ job.last_line | short(120) }}</span></h2>
+  <pre class="log" id="job-log">{% for line in job.progress %}{{ line }}
+{% endfor %}</pre>
+</section>
+
+{% if job.problems %}
+<section class="card">
+  <h2>{{ ui.icon("warn") }} Validation problems in what it wrote</h2>
+  <ul class="plain">{% for p in job.problems %}<li class="warn">{{ p }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if job.outputs %}
+<section class="card soft">
+  <h2>{{ ui.icon("doc") }} Everything it wrote <span class="hint">{{ job.outputs | length }}</span></h2>
+  <ul class="plain">{% for p in job.outputs %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if job.material %}
+<section class="card soft"><h2>Material</h2><ul class="plain">{% for m in job.material %}<li><code>{{ m }}</code></li>{% endfor %}</ul></section>
+{% endif %}
+
+<script>
+(function () {
+  var status = document.getElementById("job-status");
+  if (!/queued|running/.test(status.textContent)) { return; }
+  var log = document.getElementById("job-log"), last = document.getElementById("job-last");
+  async function poll() {
+    try {
+      var j = await fetch("/api/jobs/{{ job.id }}").then(function (r) { return r.json(); });
+      log.textContent = (j.progress || []).join("\n");
+      last.textContent = j.last_line || "";
+      if (!/queued|running/.test(j.status)) { location.reload(); return; }
+    } catch (e) {}
+    setTimeout(poll, 3000);
+  }
+  setTimeout(poll, 3000);
+})();
+</script>
+{% endblock %}

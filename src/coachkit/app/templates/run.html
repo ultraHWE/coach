@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Session · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Session</h1>
+    <p class="muted">The coach asks, you answer by voice or by typing, a separate grader marks your words against the criteria, the schedule updates.</p>
+  </div>
+</header>
+
+<p class="privacy" title="Settings > Models changes where each role runs">{% for p in privacy %}<span class="where {{ 'local' if p.local else ('remote' if p.local is not none else 'broken') }}">{{ p.role }}: {{ p.where }}</span>{% endfor %} <a href="/settings/models">change</a></p>
+
+{% if problem %}
+<div class="banner">{{ ui.icon("warn") }}<span>The tutor cannot be reached: {{ problem }} <a href="/settings/models">Settings &gt; Models</a></span></div>
+{% endif %}
+
+{% if state.step == "idle" or state.step == "done" %}
+<section class="card">
+  <h2>{{ ui.icon("play") }} Start</h2>
+  <div class="modes">
+    <div class="mode">
+      <h3>Today's session</h3>
+      <p class="muted">The due queue, inside your daily minutes; new concepts from the frontier when there is room.</p>
+      <div class="actions">
+        <form method="post" action="/session/start" class="busy-form"><button type="submit" {{ "disabled" if problem else "" }}>{{ ui.icon("play") }} Start</button></form>
+        <form method="post" action="/session/start" class="busy-form"><input type="hidden" name="one" value="1"><button type="submit" class="quiet" {{ "disabled" if problem else "" }}>One item</button></form>
+      </div>
+    </div>
+    <div class="mode">
+      <h3>Learn a concept</h3>
+      <p class="muted">Guess first, an anchored explanation, classify it, then a first attempt.</p>
+      <form method="post" action="/session/learn" class="busy-form">
+        <input name="slug" list="concept-list" placeholder="concept" value="{{ preset_slug if preset == 'learn' else '' }}" required>
+        <button type="submit" {{ "disabled" if problem else "" }}>Learn</button>
+      </form>
+    </div>
+    <div class="mode">
+      <h3>Quiz me</h3>
+      <p class="muted">Cold questions on one concept (or several, comma-separated).</p>
+      <form method="post" action="/session/quiz" class="busy-form">
+        <input name="slugs" list="concept-list" placeholder="concept" value="{{ preset_slug if preset == 'quiz' else '' }}" required>
+        <button type="submit" {{ "disabled" if problem else "" }}>Quiz</button>
+      </form>
+    </div>
+    <div class="mode">
+      <h3>Assess a subject</h3>
+      <p class="muted">Adaptive placement: up after a pass, down to prerequisites after a miss. No teaching until the end; a report under Progress &gt; Reports.</p>
+      <form method="post" action="/session/assess" class="busy-form">
+        <select name="subject">{% for s in subjects %}<option>{{ s }}</option>{% endfor %}</select>
+        <select name="style">{% for s in styles %}<option value="{{ s }}">{{ s | replace("_", " ") }}</option>{% endfor %}</select>
+        <label class="muted">questions <input name="limit" type="number" min="1" max="20" value="6" class="narrow"></label>
+        <button type="submit" {{ "disabled" if problem or not subjects else "" }}>Assess</button>
+      </form>
+    </div>
+    <div class="mode wide">
+      <h3>Challenge</h3>
+      <p class="muted">Bring something hard: the coach maps it privately into criteria, you explain, it probes three to five times, the grader marks it. Scheduling is evidence-only.</p>
+      <form method="post" action="/session/challenge" enctype="multipart/form-data" class="busy-form challenge-form">
+        <div class="flavors">{% for key, f in flavors.items() %}<label class="flavor"><input type="radio" name="flavor" value="{{ key }}" {{ "checked" if loop.first else "" }} data-intake="{{ f.intake }}"> {{ f.label }}</label>{% endfor %}</div>
+        <p class="muted" id="intake">{{ (flavors.values() | first).intake }}</p>
+        <input name="topic" placeholder="topic or one-line problem (optional when you paste material)">
+        <textarea name="text" rows="6" placeholder="paste code, a design, a log, the choice and its constraints, or command output"></textarea>
+        <input type="file" name="files" multiple>
+        <button type="submit" {{ "disabled" if problem else "" }}>Start the challenge</button>
+      </form>
+    </div>
+  </div>
+  <datalist id="concept-list">{% for c in concepts %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}</datalist>
+  <p id="busy" class="muted" hidden>The coach is preparing; a local model can take a minute or two.</p>
+</section>
+{% endif %}
+
+{% if state.chat %}
+<section class="card">
+  <h2>{{ ui.icon("mic") }} {% if current.challenge %}{{ current.challenge.title }}{% elif concept %}{{ concept.name }}{% else %}{{ (state.mode or "session") | capitalize }}{% endif %} <span class="hint">{{ state.mode or "session" }}{% if state.step != "done" %}{% if state.mode == "assess" %} · {{ state.assess.tested | length }} of {{ state.assess.limit }} asked{% elif remaining %} · {{ remaining }} item{{ "" if remaining == 1 else "s" }} to go{% endif %}{% else %} · finished{% endif %}</span></h2>
+  <div class="transcript talk">
+    {% for m in state.chat %}
+    <div class="turn turn-{{ 'answer' if m.who == 'you' else ('probe' if m.kind == 'probe' else 'coach') }} kind-{{ m.kind }}"><span class="who">{{ "You" if m.who == "you" else "Coach" }}{% if m.kind %} · {{ m.kind | replace("_", " ") }}{% endif %}</span>{% if m.kind == "case" %}<pre class="case">{{ m.text }}</pre>{% else %}<p class="speakable">{{ m.text }}</p>{% endif %}{% if m.who != "you" and m.kind in ("question", "probe", "feedback", "explanation") %}<button type="button" class="speak quiet" title="read aloud">{{ ui.icon("play") }}</button>{% endif %}</div>
+    {% endfor %}
+  </div>
+  <a id="end"></a>
+
+  {% if state.step not in ("idle", "done") %}
+  <form id="talk-form" method="post" action="/session/act" class="talk-input busy-form">
+    <input type="hidden" name="words" id="words">
+    <input type="hidden" name="audio" id="audio">
+    <textarea name="text" id="text" rows="4" placeholder="{% if state.step == 'confidence' %}1 to 5{% elif state.step == 'second' %}answer again, or skip{% else %}your answer{% endif %}" autofocus></textarea>
+    <div class="actions">
+      <button type="submit" name="action" value="say">Send</button>
+      <button type="button" id="ptt" class="quiet accent">{{ ui.icon("mic") }} Start recording</button>
+      <label class="muted"><input type="checkbox" id="keep" {{ "checked" if keep_default else "" }}> keep the audio</label>
+      {% if state.step in ("explain", "probe") %}<button type="submit" name="action" value="show" class="quiet">Show me the answer</button>{% endif %}
+      {% if state.step == "second" and current.low_confidence %}<button type="submit" name="action" value="regrade" class="quiet accent">Re-grade</button>{% endif %}
+      <button type="submit" name="action" value="skip" class="quiet">Skip</button>
+      <button type="submit" name="action" value="stop" class="quiet danger">Stop</button>
+      <span id="ptt-status" class="muted"></span>
+    </div>
+    <p class="muted small">After recording, the transcript lands in the box: fix any misheard word before you press Send. Grading uses what you send.</p>
+  </form>
+  {% endif %}
+  {% if state.step == "done" %}
+  <div class="actions">
+    {% if state.assess and state.assess.report %}<a class="button quiet" href="/reports">Open the report</a>{% endif %}
+    <form method="post" action="/session/reset"><button type="submit" class="quiet">Clear and start again</button></form>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<script src="/static/recorder.js?v={{ app_version }}"></script>
+<script>
+(function () {
+  document.querySelectorAll("form.busy-form").forEach(function (form) {
+    form.addEventListener("submit", function () {
+      setTimeout(function () {
+        form.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+        var busy = document.getElementById("busy") || document.getElementById("ptt-status");
+        if (busy) { busy.hidden = false; busy.textContent = "The coach is thinking; a local model can take a minute or two."; }
+      }, 0);
+    });
+  });
+  var intake = document.getElementById("intake");
+  document.querySelectorAll("input[name=flavor]").forEach(function (r) {
+    r.addEventListener("change", function () { if (intake) { intake.textContent = r.dataset.intake; } });
+  });
+  var button = document.getElementById("ptt"), status = document.getElementById("ptt-status");
+  if (!button) { return; }
+  window.coachRecorder({
+    button: button,
+    status: status,
+    keep: document.getElementById("keep"),
+    stopLabel: "Stop and transcribe",
+    onText: function (text, data) {
+      var box = document.getElementById("text");
+      box.value = (box.value ? box.value + " " : "") + text;
+      document.getElementById("words").value = data && data.timings ? JSON.stringify(data.timings) : "";
+      document.getElementById("audio").value = data && data.audio_path ? data.audio_path : "";
+      status.textContent = status.textContent + "; check the text, then Send";
+      box.focus();
+    }
+  });
+  var end = document.getElementById("end");
+  if (end) { end.scrollIntoView({block: "end"}); }
+})();
+</script>
+{% endblock %}

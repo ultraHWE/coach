@@ -1,0 +1,50 @@
+{% import "_icons.html" as ui %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ app_version }}">
+</head>
+<body>
+  <header class="top">
+    <div class="inner">
+      <a class="brand" href="/"><span class="mark">{{ ui.icon("mic") }}</span>{{ app_name }}</a>
+      {% set here = section_for(request.url.path) %}
+      <nav>
+        {% for key, href, label, icon, _p in sections %}
+        <a href="{{ href }}" class="{{ 'active' if here == key else '' }}">{{ ui.icon(icon) }} {{ label }}{% if key == "inbox" %}<span id="inbox-badge" class="badge" hidden></span>{% endif %}</a>
+        {% endfor %}
+      </nav>
+      <form class="top-search" method="get" action="/search"><input name="q" placeholder="Search everything" aria-label="search" value="{{ request.query_params.get('q', '') if request.url.path == '/search' else '' }}"></form>
+    </div>
+  </header>
+  {% if tabs.get(here) %}
+  <div class="subnav"><div class="inner">
+    {% for href, label in tabs[here] %}<a href="{{ href }}" class="{{ 'active' if tab_active(request.url.path, href) else '' }}">{{ label }}</a>{% endfor %}
+  </div></div>
+  {% endif %}
+  <div id="preview" class="preview" hidden></div>
+  <main>
+    {% if config_error %}<div class="banner">{{ ui.icon("warn") }}<span>{{ config_error }}</span></div>{% endif %}
+    {% set msg = request.query_params.get('msg') %}
+    {% if msg %}<div class="banner {{ "ok" if request.query_params.get("ok") == "1" else "" }}">{{ ui.icon("shield" if request.query_params.get("ok") == "1" else "warn") }}<span>{{ msg }}</span></div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    <span id="status" class="status ok">Connected</span>
+    <button id="quit" type="button" class="quiet">Quit {{ app_name }}</button>
+    <span>Version {{ app_version }} &middot; records in <code>{{ workspace }}</code> &middot; models per role under <a href="/settings/models">Settings</a>; schedules and scores are computed by code.</span>
+  </footer>
+  <script src="/static/app.js?v={{ app_version }}"></script>
+  {% if has_mermaid %}
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" onload="mermaid.initialize({startOnLoad: true, securityLevel: 'strict', theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral'})" onerror="this.remove()"></script>
+  {% endif %}
+  {% if has_math %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" onerror="this.remove()">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" onerror="this.remove()"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js" onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], throwOnError: false})" onerror="this.remove()"></script>
+  {% endif %}
+</body>
+</html>

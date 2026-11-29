@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "links.schema.json",
+  "title": "links.yaml",
+  "description": "Typed links across all subjects. Unconfirmed links are never used for gating, attribution or scheduling.",
+  "type": "object",
+  "required": [
+    "links"
+  ],
+  "properties": {
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "type",
+          "justification",
+          "confirmed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "concept slug",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "to": {
+            "type": "string",
+            "description": "concept slug",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "type": {
+            "enum": [
+              "requires",
+              "is_a",
+              "part_of",
+              "causes",
+              "neighbour",
+              "same_principle",
+              "analogy"
+            ]
+          },
+          "justification": {
+            "type": "string",
+            "minLength": 1
+          },
+          "principle": {
+            "type": "string",
+            "description": "for same_principle: the shared principle's slug"
+          },
+          "breaks_where": {
+            "type": "string",
+            "description": "for analogy"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "from_answer": {
+            "type": "boolean",
+            "description": "proposed from the user's own answer (absorb); drawn heavier on the graph"
+          },
+          "proposed_in": {
+            "type": "string",
+            "description": "graph-reviews/… or inbox/proposal-… that introduced it"
+          },
+          "created": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+    }
+  }
+}

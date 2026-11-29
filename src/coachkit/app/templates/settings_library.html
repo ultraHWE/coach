@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Library · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Library</h1>
+    <p class="muted">Your subjects, and the ways to add to them. Research runs as a background job; what it proposes waits for you under Inbox &gt; Proposals.</p>
+  </div>
+</header>
+
+<section class="card">
+  <h2>{{ ui.icon("bridge") }} What you already know</h2>
+  <form method="post" action="/settings/library/known" class="settings-form">
+    <input name="known" value="{{ known | join(', ') }}" placeholder="e.g. backend web development, frontend web development" class="wide">
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted small">New concepts explain themselves from these fields first ("the nearest thing you already know"), always with where the comparison stops working.</p>
+</section>
+
+<section class="card">
+  <h2>{{ ui.icon("list") }} Subjects <span class="hint">{{ subjects | length }}</span></h2>
+  <table>
+    <thead><tr><th>Subject</th><th class="num">Approved</th><th class="num">Waiting</th><th></th></tr></thead>
+    <tbody>{% for s in subjects %}<tr>
+      <td><a href="/concepts?subject={{ s.subject }}">{{ s.subject }}</a></td><td class="num">{{ s.confirmed }}</td><td class="num">{{ s.proposed }}</td>
+      <td class="actions-cell">
+        <form method="post" action="/session/assess" class="inline"><input type="hidden" name="subject" value="{{ s.subject }}"><button type="submit" class="quiet">Assess me</button></form>
+        <form method="post" action="/jobs/start" class="inline"><input type="hidden" name="kind" value="review-graph"><input type="hidden" name="arg" value="{{ s.subject }}"><button type="submit" class="quiet">Review its graph</button></form>
+        <form method="post" action="/jobs/start" class="inline"><input type="hidden" name="kind" value="diagrams"><input type="hidden" name="arg" value="{{ s.subject }}"><button type="submit" class="quiet">Propose diagrams</button></form>
+      </td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+<div class="grid">
+  <section class="card">
+    <h2>{{ ui.icon("layers") }} Add a subject</h2>
+    <form method="post" action="/jobs/start" class="settings-form stacked">
+      <input type="hidden" name="kind" value="new-subject">
+      <input name="arg" placeholder="e.g. CAN bus and automotive networks" required>
+      <button type="submit">Research it</button>
+    </form>
+    <p class="muted small">15 to 40 concepts from primary sources, with links, criteria and a suggested order, for your approval.</p>
+  </section>
+  <section class="card">
+    <h2>{{ ui.icon("doc") }} Ingest material</h2>
+    <form method="post" action="/jobs/start" enctype="multipart/form-data" class="settings-form stacked">
+      <input type="hidden" name="kind" value="ingest">
+      <input name="arg" placeholder="title, e.g. Article on SPI DMA pitfalls" required>
+      <textarea name="text" rows="4" placeholder="paste the article, your notes, or a transcript"></textarea>
+      <input type="file" name="files" multiple>
+      <button type="submit">Turn it into a few concepts</button>
+    </form>
+    <p class="muted small">The light path: three to eight concepts, linked to what you have. Points that rest only on your own notes are marked as yours.</p>
+  </section>
+  <section class="card">
+    <h2>{{ ui.icon("graph") }} Review the whole graph</h2>
+    <form method="post" action="/jobs/start"><input type="hidden" name="kind" value="review-graph"><button type="submit">Start a review</button></form>
+    <p class="muted small">Merges, missing links in both directions, cross-subject principles, orphans.</p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+# Proposed reclassifications from the cross-subject graph review (2026-10-12). from_kind equals the file's current kind.
+moves:
+- slug: can-fd
+  from_kind: trade_off
+  to_kind: protocol
+  justification: CAN FD is a protocol revision (ISO 11898-1:2015) with its own frame fields, CRCs and bit-rate switch; the trade-off (data rate against transceiver loop delay and sample-point tolerance) is one criterion inside it, as with can-bus and pcie-link-training which are filed as protocol
+- slug: source-synchronous-clocking
+  from_kind: principle
+  to_kind: design_pattern
+  justification: '''send the clock with the data'' is a reusable technique applied in DDR strobes, RGMII and SPI, not a law like loop area or energy conservation; the law it answers to is the propagation-delay principle proposed in this review; the same_principle links that name it as principle stay valid'
+- slug: flyback-and-isolated-supplies
+  from_kind: component
+  to_kind: mechanism
+  justification: the file explains how a topology works (a buck-boost with its inductor split into a gapped transformer, energy stored then released through the secondary) and why isolation exists; buck-converter and boost-and-buck-boost-converters, its siblings, are filed as mechanism

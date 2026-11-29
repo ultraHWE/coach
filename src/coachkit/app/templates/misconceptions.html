@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Weak spots · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Weak spots</h1>
+    <p class="muted">Wrong beliefs heard in your answers. Each comes back as a scenario question until it stays corrected twice.</p>
+  </div>
+</header>
+
+{% if not open_items and not corrected %}
+<section class="card">{{ ui.empty("No misconceptions recorded.", "One is recorded when the grader finds a must-not hit or a flawed-model gap.") }}</section>
+{% else %}
+<section class="card">
+  <h2>{{ ui.icon("warn") }} Open <span class="hint">{{ open_items | length }}</span></h2>
+  {% if open_items %}
+  <table>
+    <thead><tr><th>You said</th><th>About</th><th class="num">Times</th></tr></thead>
+    <tbody>{% for m in open_items %}<tr><td><span class="pill not">not: {{ m.statement }}</span></td><td>{% if m.concept in index %}<a href="/concepts/{{ m.concept }}">{{ index[m.concept].name }}</a>{% else %}<code>{{ m.concept }}</code>{% endif %}</td><td class="num">{{ m.times_seen }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">None open.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ ui.icon("shield") }} Corrected <span class="hint">{{ corrected | length }}</span></h2>
+  {% if corrected %}
+  <table>
+    <thead><tr><th>You used to say</th><th>About</th><th class="num">Times</th></tr></thead>
+    <tbody>{% for m in corrected %}<tr><td><span class="muted">{{ m.statement }}</span></td><td>{% if m.concept in index %}<a href="/concepts/{{ m.concept }}">{{ index[m.concept].name }}</a>{% else %}<code>{{ m.concept }}</code>{% endif %}</td><td class="num">{{ m.times_seen }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">None yet.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

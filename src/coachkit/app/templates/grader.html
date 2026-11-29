@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Grader trust · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Grader trust</h1>
+    <p class="muted">Optional, and nothing depends on it: an eval of the grader. It measures how often the grader agrees with your own marks and whether it still passes the trap set, so a grader that quietly inflates your curves would show here.</p>
+  </div>
+  <form method="post" action="/jobs/start"><input type="hidden" name="kind" value="benchmark"><button type="submit">{{ ui.icon("shield") }} Check the grader now</button></form>
+</header>
+
+{% if problem %}<div class="banner">{{ ui.icon("warn") }}<span>The grader cannot be built: {{ problem }}</span></div>{% endif %}
+{% if changed %}<div class="banner">{{ ui.icon("warn") }}<span>The grader changed since the last check ({{ last.grader }} → {{ current }}). Run the check again before trusting new grades.</span></div>{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="value">{% if last and last.agreement_rate is not none %}{{ "%.0f" | format(last.agreement_rate * 100) }}%{% else %}–{% endif %}</div><div class="label">marks agreeing with yours (last check)</div></div>
+  <div class="stat"><div class="value">{% if disputes.rate is not none %}{{ "%.0f" | format(disputes.rate * 100) }}%{% else %}–{% endif %}</div><div class="label">agreement in your {{ disputes.disputes }} dispute(s)</div></div>
+  <div class="stat"><div class="value">{{ hand_graded | length }}</div><div class="label">hand-graded answers (aim for 10)</div></div>
+  <div class="stat"><div class="value">{{ last.traps if last else "–" }}</div><div class="label">traps passed (last check)</div></div>
+</div>
+
+<section class="card">
+  <h2>{{ ui.icon("chart") }} Checks over time <span class="hint">current grader: {{ current or "not set" }}</span></h2>
+  {% if runs %}
+  <table>
+    <thead><tr><th>When</th><th>Grader</th><th>Traps</th><th class="num">Hand-graded</th><th class="num">Agreement</th><th>Verdict</th></tr></thead>
+    <tbody>{% for r in runs %}<tr><td class="date">{{ r.date }}</td><td>{{ r.grader }}</td><td>{{ r.traps }}</td><td class="num">{{ r.transcripts }}</td><td class="num">{% if r.agreement_rate is not none %}{{ "%.0f" | format(r.agreement_rate * 100) }}%{% else %}–{% endif %}</td><td>{% if r.usable %}<span class="pill band-high">usable</span>{% else %}<span class="pill warn-pill">not usable</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ ui.empty("No check run yet.", "Press 'Check the grader now'. It grades the trap set and every hand-graded answer.") }}{% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ ui.icon("quote") }} Building the hand-graded set</h2>
+  <p>Open any graded answer under <a href="/attempts">Attempts</a> and use <em>Dispute the grade</em>: set each mark to what you would give (keep the ones you agree with). Your marks join <code>benchmark/transcripts/</code>, and every later check measures the grader against them.</p>
+</section>
+
+{% if low %}
+<section class="card">
+  <h2>{{ ui.icon("warn") }} Uncertain grades <span class="hint">the grader's samples disagreed</span></h2>
+  <ul class="plain">{% for a in low %}<li><a href="/attempts/{{ a.id }}">{{ a.timestamp | day }} · {{ a.slug }}</a> {{ ui.outcome(a.outcome) }} <form class="inline" method="post" action="/actions/attempt/{{ a.id }}/regrade"><button type="submit" class="quiet">Re-grade</button></form></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

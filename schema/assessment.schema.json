@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "assessment.schema.json",
+  "title": "Assessment report frontmatter",
+  "description": "The YAML frontmatter of assessments/{date}-{topic}.md. The body is the report: strengths, gaps by concept, root gaps, misconceptions, cross-topic connections, articulation notes, and 'change since' when an earlier report in the same style exists.",
+  "type": "object",
+  "required": ["topic", "style", "date", "minutes", "placements"],
+  "properties": {
+    "topic": { "type": "string", "minLength": 1 },
+    "style": { "enum": ["understanding", "first_principles", "interview"] },
+    "date": { "type": "string", "format": "date" },
+    "minutes": { "type": "number", "minimum": 0 },
+    "continued_from": { "type": "string", "description": "assessments/… when split across sessions" },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "placement"],
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "placement": { "enum": ["demonstrated", "shaky", "unknown", "not_tested"] },
+          "evidence": { "type": "string", "description": "attempt id" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "root_gaps": { "type": "array", "items": { "type": "string" }, "description": "the deepest requires nodes that failed" },
+    "misconceptions": { "type": "array", "items": { "type": "string" } },
+    "cross_topic": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "made"],
+        "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "made": { "type": "boolean" }, "evidence": { "type": "string" } }
+      }
+    },
+    "signals": { "type": "object", "description": "interview style: strong / mixed / weak per axis" },
+    "previous": { "type": "string", "description": "the earlier report in the same style this one is compared with" }
+  }
+}

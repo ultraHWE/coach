@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schedule.schema.json",
+  "title": "schedule.json",
+  "description": "Written only by the scheduler script. FSRS state per review item plus the custom layer's bookkeeping.",
+  "type": "object",
+  "required": [
+    "version",
+    "desired_retention",
+    "items"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer"
+    },
+    "desired_retention": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 0.99
+    },
+    "fsrs_parameters": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "item_type",
+          "due",
+          "state"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "concept slug, link id, or misconception id",
+            "minLength": 1
+          },
+          "item_type": {
+            "enum": [
+              "concept",
+              "link",
+              "misconception"
+            ]
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "new",
+              "learning",
+              "review",
+              "relearning",
+              "leech",
+              "retired"
+            ]
+          },
+          "stability": {
+            "type": "number"
+          },
+          "difficulty": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lapses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "consecutive_failures": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cold_passes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_review": {
+            "type": "string"
+          },
+          "last_attempt": {
+            "type": "string",
+            "description": "attempt id"
+          },
+          "postponements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "days",
+                "predicted_retention_drop"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "days": {
+                  "type": "integer"
+                },
+                "predicted_retention_drop": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "recovery": {
+      "type": "object",
+      "description": "present only while backlog recovery is active",
+      "properties": {
+        "started": {
+          "type": "string"
+        },
+        "cleared_by": {
+          "type": "string"
+        },
+        "overdue_minutes": {
+          "type": "number"
+        },
+        "new_concepts_frozen": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

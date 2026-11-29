@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Scheduler internals · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Scheduler internals</h1>
+    <p class="muted">What FSRS holds for every item: stability (days until recall falls to the target), difficulty (1 to 10), and recall now. Desired retention {{ retention }}{% if parameters %}; parameters fitted to your history{% else %}; default parameters{% endif %}. Computed by <code>scheduler.py</code>; this page only reads <code>schedule.json</code>.</p>
+  </div>
+</header>
+
+<section class="card">
+  {% if rows %}
+  <table>
+    <thead><tr><th>Item</th><th>Type</th><th>State</th><th>Due</th><th class="num">Recall now</th><th class="num">Stability</th><th class="num">Difficulty</th><th class="num">Reps</th><th class="num">Lapses</th><th class="num">Cold passes</th></tr></thead>
+    <tbody>{% for r in rows %}<tr id="{{ r.key }}">
+      <td>{% if r.type == "concept" %}<a href="/concepts/{{ r.key }}">{{ r.name }}</a>{% else %}<code>{{ r.key }}</code>{% endif %}</td>
+      <td>{{ r.type }}</td><td>{{ r.state }}</td><td class="date">{{ r.due | day }}</td>
+      <td class="num">{% if r.recall is not none %}{{ "%.0f" | format(r.recall * 100) }}%{% else %}–{% endif %}</td>
+      <td class="num">{% if r.stability is not none %}{{ "%.1f" | format(r.stability) }}{% else %}–{% endif %}</td>
+      <td class="num">{% if r.difficulty is not none %}{{ "%.1f" | format(r.difficulty) }}{% else %}–{% endif %}</td>
+      <td class="num">{{ r.reps }}</td><td class="num">{{ r.lapses }}</td><td class="num">{{ r.cold_passes }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ ui.empty("Nothing scheduled yet.", "The first graded answer puts a concept into the schedule.") }}{% endif %}
+</section>
+{% endblock %}

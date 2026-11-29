@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Phone access · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Phone access</h1>
+    <p class="muted">Use the app from a phone or tablet on your home network. Every other device needs the access link once; this PC never does.</p>
+  </div>
+</header>
+
+{% if not local %}
+<section class="card">{{ ui.empty("Open this page on the PC that runs the app.", "The access link is only shown there.") }}</section>
+{% else %}
+<section class="card">
+  <h2>{{ ui.icon("shield") }} {{ "Open to your network" if open_to_network else "This PC only" }} <span class="hint">app.host {{ host }}</span></h2>
+  <form method="post" action="/settings/access" class="settings-form stacked">
+    <label><input type="checkbox" name="open_network" value="1" {{ "checked" if open_to_network else "" }}> Let devices on my network in (with the access link)</label>
+    <label><input type="checkbox" name="new_token" value="1"> Make a new access link (the old one stops working)</label>
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted small">Takes effect when the app restarts. Only on a network you trust: anyone with the link can use the app.</p>
+</section>
+
+<section class="card">
+  <h2>{{ ui.icon("link") }} The access link</h2>
+  {% if not token %}<p class="muted">No access link yet: tick "Let devices on my network in" and save to create one.</p>
+  {% elif addresses %}
+  <ul class="plain">{% for a in addresses %}<li><code class="secret">http://{{ a }}:{{ port }}/?token={{ token }}</code></li>{% endfor %}</ul>
+  {% else %}<p class="muted">No network address found for this PC.</p>{% endif %}
+  <p class="muted small">Open it once on the phone; the app remembers the device for 90 days. The token lives in <code>config/.app-token</code> (kept out of git), or in <code>COACH_APP_TOKEN</code> if you set that in .env.</p>
+</section>
+{% endif %}
+{% endblock %}

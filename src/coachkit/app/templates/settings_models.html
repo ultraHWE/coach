@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Models · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Models</h1>
+    <p class="muted">Where each role runs. The default is local: models on this PC through Ollama, free, and nothing leaves the machine. You can move any role to a remote model at any time; the grader must stay on a different model family from the tutor and prober.</p>
+  </div>
+</header>
+
+<p class="privacy">{% for p in privacy %}<span class="where {{ 'local' if p.local else ('remote' if p.local is not none else 'broken') }}">{{ p.role }}: {{ p.where }}</span>{% endfor %}</p>
+{% if problems %}<div class="banner">{{ ui.icon("warn") }}<span>{{ problems | join("; ") }}</span></div>{% endif %}
+
+{% if installed is none %}
+<div class="banner">{{ ui.icon("warn") }}<span>Ollama is not answering on this PC, so the local models cannot be listed or used. Start Ollama, then reload this page.</span></div>
+{% endif %}
+
+<datalist id="local-models">{% for m in installed or [] %}<option value="{{ m.name }}" data-family="{{ m.family }}">{{ m.parameters }} · {{ m.size_gb }} GB</option>{% endfor %}</datalist>
+<datalist id="claude-models"><option value="sonnet"></option><option value="opus"></option><option value="haiku"></option></datalist>
+
+{% for r in rows %}
+<section class="card">
+  <h2>{{ ui.icon("gear") }} {{ r.role | capitalize }} <span class="pill {{ 'band-high' if r.local else 'warn-pill' }}">{{ "on this PC" if r.local else "remote" }}</span> <span class="hint">{{ r.provider }} · {{ r.model }} · family {{ r.family }}{% if r.key_env %} · key {{ r.key_env }} {{ "set" if r.key_set else "NOT set" }}{% endif %}</span></h2>
+  <p class="muted">{% if r.role == "tutor" %}Explains, asks the questions, maps challenges and writes the feedback. Sees the concept, its criteria and your answers.{% elif r.role == "prober" %}Asks the follow-up probes. Sees the concept, its criteria and your answers.{% else %}Marks your answer against the criteria, with quotes. Sees only the transcript, the criteria, the rubric axes and the audience; never past scores.{% endif %}</p>
+  <form method="post" action="/settings/models/{{ r.role }}" class="model-form" data-role="{{ r.role }}">
+    <select name="provider">{% for name, p in providers.items() %}<option value="{{ name }}" data-type="{{ p.type }}" {{ "selected" if name == r.provider else "" }}>{{ name }} ({{ "local, the default" if p.local else "remote" }})</option>{% endfor %}</select>
+    <input name="model" value="{{ r.model }}" placeholder="model" list="{{ 'local-models' if r.local else '' }}" required>
+    <input name="family" value="{{ r.fields.family or '' }}" placeholder="family (filled in for local models)" class="narrow-wide">
+    <label class="muted remote-confirm"><input type="checkbox" name="confirm_remote" value="1"> I understand this sends my answers to the provider</label>
+    <button type="submit">Save</button>
+  </form>
+  <form method="post" action="/settings/models/{{ r.role }}/test" class="inline"><button type="submit" class="quiet">Test it</button></form>
+</section>
+{% endfor %}
+
+<section class="card soft">
+  <h2>{{ ui.icon("info") }} The choices</h2>
+  <ul class="plain">
+    <li><strong>ollama</strong> (the default): local and free. Pick from the models installed on this PC{% if installed %} ({% for m in installed %}{{ m.name }}{{ ", " if not loop.last else "" }}{% endfor %}){% endif %}; get another with <code>ollama pull &lt;model&gt;</code>. On this laptop's processor a tutor turn takes one to three minutes; a 3B model such as <code>llama3.2:3b</code> is faster but less careful.</li>
+    <li><strong>claude-code</strong> (optional): Claude through your Claude Code login, no API key, uses your subscription; models <code>sonnet</code>, <code>opus</code>, <code>haiku</code>. Needs Claude Code logged in on this PC.</li>
+    <li><strong>anthropic</strong>, <strong>openai</strong>, <strong>gemini</strong>, <strong>openrouter</strong> (optional): pay per use on your key, set in <code>.env</code> (the app never writes it).</li>
+    <li>The grader must be a different family from the tutor and prober: with a local <code>llama</code> tutor (family meta), a local <code>qwen</code> grader works.</li>
+    <li>Research jobs (adding subjects and the like) always run on Claude Code, because they need web search; sessions never do unless you pick it here.</li>
+    <li>Transcription: always on this PC.</li>
+  </ul>
+</section>
+
+<script>
+(function () {
+  // Ollama's model families -> the family names the grader rule compares
+  var vendor = {llama: "meta", qwen: "qwen", qwen2: "qwen", qwen3: "qwen", gemma: "google", gemma2: "google",
+    gemma3: "google", mistral: "mistral", mixtral: "mistral", phi: "microsoft", phi3: "microsoft",
+    phi4: "microsoft", deepseek2: "deepseek", granite: "ibm", command: "cohere"};
+  var families = {};
+  document.querySelectorAll("#local-models option").forEach(function (o) { families[o.value] = o.dataset.family; });
+  document.querySelectorAll("form.model-form").forEach(function (form) {
+    var provider = form.querySelector("select[name=provider]"), model = form.querySelector("input[name=model]");
+    var family = form.querySelector("input[name=family]"), confirm = form.querySelector(".remote-confirm");
+    function sync() {
+      var type = provider.options[provider.selectedIndex].dataset.type;
+      model.setAttribute("list", type === "ollama" ? "local-models" : (type === "claude-cli" ? "claude-models" : ""));
+      family.hidden = !(type === "ollama" || type === "openai-compatible");
+      confirm.hidden = type === "ollama";
+    }
+    provider.addEventListener("change", function () { model.value = ""; sync(); });
+    model.addEventListener("change", function () {
+      var f = families[model.value];
+      if (f) { family.value = vendor[f] || f; }
+    });
+    sync();
+  });
+})();
+</script>
+{% endblock %}

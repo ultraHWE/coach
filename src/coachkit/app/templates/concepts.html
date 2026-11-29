@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Concepts · {{ app_name }}{% endblock %}
+{% macro tree_node(node) -%}
+<li><a href="/concepts/{{ node.concept.slug }}">{{ node.concept.name }}</a> {{ ui.state(node.concept.state) }}{% if not node.concept.confirmed %} <span class="pill warn-pill">proposed</span>{% endif %} <span class="muted">{{ node.concept.kind | replace("_", " ") }}</span>
+  {% if node.children %}<ul>{% for child in node.children %}{{ tree_node(child) }}{% endfor %}</ul>{% endif %}
+</li>
+{%- endmacro %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Concepts</h1>
+    <p class="muted">{{ total }} concept file{{ "" if total == 1 else "s" }} in <code>concepts/</code>. States: unseen → introduced → demonstrated (passed once, cold) → retained (passed cold again after three weeks).</p>
+  </div>
+</header>
+
+{% if total == 0 %}
+<section class="card">{{ ui.empty("No concepts yet.", "Add a subject under Settings > Library: a research job proposes its concepts for your approval.") }}</section>
+{% else %}
+<nav class="chips">
+  <a href="/concepts" class="{{ 'active' if not subject and not state else '' }}">all</a>
+  {% for s in subjects %}<a href="/concepts?subject={{ s }}" class="{{ 'active' if subject == s else '' }}">{{ s }}</a>{% endfor %}
+  {% for t in tags %}<a href="/concepts?tag={{ t }}" class="{{ 'active' if tag == t else '' }}">#{{ t }}</a>{% endfor %}
+  {% for st in ["unseen", "introduced", "demonstrated", "retained"] if counts.get(st) %}<a href="/concepts?state={{ st }}{% if subject %}&subject={{ subject }}{% endif %}" class="{{ 'active' if state == st else '' }}">{{ st }} <span class="pill">{{ counts[st] }}</span></a>{% endfor %}
+</nav>
+
+<div class="two-col">
+  <section class="card">
+    <h2>{{ ui.icon("list") }} List</h2>
+    <table>
+      <thead><tr><th>Concept</th><th>Kind</th><th>Layer</th><th>State</th><th>Criteria</th></tr></thead>
+      <tbody>
+      {% for c in concepts %}
+      <tr>
+        <td><a href="/concepts/{{ c.slug }}">{{ c.name }}</a>{% if not c.confirmed %} <span class="pill warn-pill">proposed</span>{% endif %}{% if c.problem %} <span class="warn">unreadable: {{ c.problem }}</span>{% endif %}<div class="muted">{{ c.subjects | join(", ") }}</div></td>
+        <td>{{ c.kind | replace("_", " ") }}</td>
+        <td>{{ c.layer | replace("_", " ") }}</td>
+        <td>{{ ui.state(c.state) }}</td>
+        <td class="num">{{ c.criteria | length }}{% if c.source_confidence and c.source_confidence != "solid" %} <span class="pill warn-pill">{{ c.source_confidence }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>{{ ui.icon("layers") }} Classification tree</h2>
+    <p class="muted">Nested by <em>part of</em>, else <em>is a</em>. Weak spots cluster where the states stay unseen or introduced.</p>
+    {% if tree %}<ul class="tree">{% for node in tree %}{{ tree_node(node) }}{% endfor %}</ul>{% else %}<p class="muted">Nothing to show for this filter.</p>{% endif %}
+  </section>
+</div>
+{% endif %}
+{% endblock %}

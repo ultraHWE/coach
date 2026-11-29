@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "concept.schema.json",
+  "title": "Concept frontmatter",
+  "description": "The YAML frontmatter of concepts/{slug}.md. The body is free Markdown with [[wikilinks]].",
+  "type": "object",
+  "required": [
+    "slug",
+    "name",
+    "subjects",
+    "kind",
+    "layer",
+    "state",
+    "confirmed",
+    "source_confidence",
+    "criteria_version",
+    "criteria"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subjects": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "kind": {
+      "type": "string",
+      "description": "must be in coach/concept-kinds.yaml; checked by coach validate"
+    },
+    "layer": {
+      "enum": [
+        "black_box",
+        "opened"
+      ]
+    },
+    "state": {
+      "enum": [
+        "unseen",
+        "introduced",
+        "demonstrated",
+        "retained"
+      ]
+    },
+    "confirmed": {
+      "type": "boolean"
+    },
+    "source_confidence": {
+      "enum": [
+        "solid",
+        "thin",
+        "conflicting",
+        "dated",
+        "personal"
+      ]
+    },
+    "is_a": {
+      "$ref": "#/$defs/linklist"
+    },
+    "part_of": {
+      "$ref": "#/$defs/linklist"
+    },
+    "requires": {
+      "$ref": "#/$defs/linklist"
+    },
+    "causes": {
+      "$ref": "#/$defs/linklist"
+    },
+    "neighbour": {
+      "$ref": "#/$defs/linklist"
+    },
+    "same_principle": {
+      "$ref": "#/$defs/linklist"
+    },
+    "analogy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "target",
+          "breaks_where"
+        ],
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "breaks_where": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "criteria_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "axes",
+          "must_not",
+          "source",
+          "source_confidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z]+[0-9]+$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "axes": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "accuracy": {
+                "type": "number",
+                "minimum": 0
+              },
+              "mechanism": {
+                "type": "number",
+                "minimum": 0
+              },
+              "structure": {
+                "type": "number",
+                "minimum": 0
+              },
+              "transfer": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "minProperties": 1,
+            "description": "weights per rubric axis; at least one axis"
+          },
+          "must_not": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_confidence": {
+            "enum": [
+              "solid",
+              "thin",
+              "conflicting",
+              "dated",
+              "personal"
+            ]
+          },
+          "audience_variant": {
+            "type": "string"
+          },
+          "slot": {
+            "enum": [
+              "problem",
+              "mechanism",
+              "limits",
+              "connection"
+            ],
+            "description": "which of the four understanding slots this point belongs to (misconceptions have no slot)"
+          }
+        }
+      }
+    },
+    "sample_prompts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lens",
+          "text"
+        ],
+        "properties": {
+          "lens": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+([-/][a-z0-9]+)*$"
+      },
+      "description": "free tags beyond subjects, Obsidian style (lowercase, hyphens, optional / nesting)"
+    }
+  },
+  "$defs": {
+    "linklist": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^\\[\\[.+\\]\\]$"
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Research jobs · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Research jobs</h1>
+    <p class="muted">Research runs in the background through Claude Code on your login, restricted to reading, searching the web and writing proposals. Everything it writes waits for you under <a href="/proposals">Proposals</a>; nothing is used until you approve it.</p>
+  </div>
+</header>
+
+{% if not exe %}
+<div class="banner">{{ ui.icon("warn") }}<span>Claude Code (the <code>claude</code> program) was not found on this PC. Install it, or set <code>app.claude_command</code> in <code>config/coach.yaml</code>.</span></div>
+{% elif login and not login.ok %}
+<div class="banner">{{ ui.icon("warn") }}<span>Background jobs need Claude Code to be logged in on this PC. {{ login.detail }}</span></div>
+{% elif login %}
+<div class="banner ok">{{ ui.icon("shield") }}<span>Claude Code is logged in: {{ login.detail }}</span></div>
+{% endif %}
+
+<section class="card">
+  <h2>{{ ui.icon("bolt") }} Start a job <span class="hint"><a href="/jobs?check=1">check the Claude Code login</a></span></h2>
+  <form method="post" action="/jobs/start" enctype="multipart/form-data" class="job-form">
+    <select name="kind" id="job-kind">{% for key, k in kinds.items() %}<option value="{{ key }}" data-arg="{{ k.arg }}" {{ "selected" if key == preset_kind else "" }}>{{ k.label }}</option>{% endfor %}</select>
+    <input name="arg" id="job-arg" list="job-args" placeholder="{{ (kinds.values() | first).arg }}" value="{{ preset_arg }}">
+    <datalist id="job-args">{% for s in subjects %}<option value="{{ s }}">{% endfor %}{% for c in concepts %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}</datalist>
+    <textarea name="text" rows="5" placeholder="for Ingest material: paste an article, notes, or a transcript (or upload files below)"></textarea>
+    <input type="file" name="files" multiple>
+    <button type="submit">{{ ui.icon("play") }} Queue the job</button>
+  </form>
+  <p class="muted small">One job runs at a time; each stops after <code>jobs.timeout_minutes</code> (config/coach.yaml). A job may only add proposals: if it changes an approved record, the app restores it.</p>
+</section>
+
+{% if waiting %}
+<section class="card">
+  <h2>{{ ui.icon("inbox") }} Requests waiting for a job <span class="hint">{{ waiting | length }}</span></h2>
+  <ul class="plain">{% for i, r in waiting %}<li>
+    <strong>{{ r.kind | replace("-", " ") }}</strong> {{ r.slug or r.key or r.question or r.attempt }}{% if r.choice %} ({{ r.choice }}){% endif %}
+    <form class="inline" method="post" action="/jobs/request/{{ i }}"><button type="submit" class="quiet">Run it now</button></form>
+  </li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ ui.icon("clock") }} Jobs <span class="hint">{{ jobs | length }}</span></h2>
+  {% if not jobs %}{{ ui.empty("No jobs yet.", "Start one above, or press 'Go one layer deeper', 'Propose graph updates' or 'Add a subject' anywhere in the app.") }}{% else %}
+  <table>
+    <thead><tr><th>Job</th><th>Status</th><th>Latest</th><th>Started</th></tr></thead>
+    <tbody>{% for j in jobs %}<tr>
+      <td><a href="/jobs/{{ j.id }}">{{ j.label }}</a>{% if j.arg %} <span class="muted">{{ j.arg | short(50) }}</span>{% endif %}</td>
+      <td><span class="pill job-{{ j.status }}">{{ j.status | replace("-", " ") }}</span>{% if j.pending %} <span class="muted">{{ j.pending | length }} waiting</span>{% endif %}</td>
+      <td class="muted">{{ (j.error or j.last_line or "") | short(110) }}</td>
+      <td class="date">{{ (j.started or j.created) | day }} {{ (j.started or j.created) | clock }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+
+<script>
+(function () {
+  var kind = document.getElementById("job-kind"), arg = document.getElementById("job-arg");
+  function update() { arg.placeholder = kind.options[kind.selectedIndex].dataset.arg; }
+  kind.addEventListener("change", update); update();
+  if (document.querySelector(".job-running, .job-queued")) { setTimeout(function () { location.reload(); }, 5000); }
+})();
+</script>
+{% endblock %}

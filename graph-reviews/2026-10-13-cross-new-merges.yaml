@@ -1,0 +1,9 @@
+# Proposed merges from the cross-subject graph review (2026-10-13). keep/drop by slug; subjects is the union.
+merges:
+- keep: qos-mismatch-silent-no-messages
+  drop: qos-mismatch-silent-no-match
+  subjects:
+  - ros2-and-autonomy
+  - autonomous-edge-systems
+  justification: 'one failure mode under two names: both are black-box failure_mode nodes saying that on a bus matched by discovery a reader and a writer on the same topic can both be healthy and never exchange a sample because a requested policy is stricter than the offered one, and that nothing fails loudly; the edge file''s c2 (direction of the inequality, ownership must be equal) and c3 (per-side library defaults, vendor profiles, upgrades that tighten one side) are the ROS 2 file''s c1 and c2 restated for DDS in general, and the ROS 2 file adds the detection (ros2 topic info -v, the opt-in incompatible-QoS events) and the seams where it bites; keep the ROS 2 slug because it carries the `causes` edge from qos-policies-and-request-offered-compatibility, the mechanism that holds the per-policy detail; fold into it the edge file''s inequality direction and the type-or-schema mismatch of its c5 (with the neighbour to fleet-updates-rollback-and-schema-evolution), add the same_principle to
+    negotiate-before-committing, and re-point the edge file''s incoming links (delivery-semantics-ordering-and-backpressure, fleet-updates-rollback-and-schema-evolution, negotiate-before-committing) to the kept slug'

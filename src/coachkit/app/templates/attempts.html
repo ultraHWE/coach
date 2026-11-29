@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Attempts · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Attempts</h1>
+    <p class="muted">Every answer, newest first. Only cold attempts count toward retention; assisted ones are kept for the record.</p>
+  </div>
+</header>
+
+{% if not attempts and not slug and not cold %}
+<section class="card">{{ ui.empty("No attempts yet.", "Attempt files are written by /session, /one, /learn, /assess, /defend and /compare under attempts/{date}/.") }}</section>
+{% else %}
+<nav class="chips">
+  <a href="/attempts{% if slug %}?slug={{ slug }}{% endif %}" class="{{ 'active' if not cold else '' }}">all</a>
+  <a href="/attempts?cold=yes{% if slug %}&slug={{ slug }}{% endif %}" class="{{ 'active' if cold == 'yes' else '' }}">cold</a>
+  <a href="/attempts?cold=no{% if slug %}&slug={{ slug }}{% endif %}" class="{{ 'active' if cold == 'no' else '' }}">assisted</a>
+  {% if slug %}<a href="/attempts" >× {{ index[slug].name if slug in index else slug }}</a>{% endif %}
+</nav>
+<section class="card">
+  <table>
+    <thead><tr><th>When</th><th>Item</th><th>Mode</th><th>Outcome</th><th class="num">Overall</th><th>Grader</th></tr></thead>
+    <tbody>
+    {% for a in attempts %}
+    <tr>
+      <td class="date"><a href="/attempts/{{ a.id }}">{{ a.timestamp | day }} {{ a.timestamp | clock }}</a></td>
+      <td>{% if a.slug in index %}<a href="/concepts/{{ a.slug }}">{{ index[a.slug].name }}</a>{% else %}<code>{{ a.slug }}</code>{% endif %} <span class="muted">{{ a.data.get("item_type", "") }}</span>{% if a.problem %} <span class="warn">{{ a.problem }}</span>{% endif %}</td>
+      <td>{{ a.mode }}{% if a.data.get("assess_style") %} · {{ a.data.assess_style | replace("_", " ") }}{% endif %}</td>
+      <td>{{ ui.outcome(a.outcome) }}{% if a.grading.get("low_confidence") %} <span class="pill warn-pill">low confidence</span>{% endif %}{% if a.grading.get("disputed") %} <span class="pill warn-pill">disputed</span>{% endif %}</td>
+      <td class="num">{% if a.scores %}{{ "%.2f" | format(a.scores.overall) }}{% else %}–{% endif %}</td>
+      <td class="muted">{{ a.grader }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if not attempts %}<p class="muted">Nothing matches this filter.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

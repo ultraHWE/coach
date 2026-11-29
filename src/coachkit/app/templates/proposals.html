@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Proposals · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Proposals</h1>
+    <p class="muted">Decide here. Research runs as background jobs (<a href="/jobs">Research jobs</a>) and everything it proposes waits on this page: nothing is used until you approve it.</p>
+  </div>
+</header>
+
+{% set nothing = not unconfirmed_concepts and not unconfirmed_links and not proposed_links and not docs and not leeches and not requests and not revisions and not proposed_threads %}
+{% if nothing %}
+<section class="card">{{ ui.empty("Nothing waiting for approval.", "Research jobs put their proposals here: a new subject, a graph review, a layer opened deeper, ingested material, a leech decision.") }}</section>
+{% endif %}
+
+{% if docs %}
+<section class="card">
+  <h2>{{ ui.icon("inbox") }} Research proposals</h2>
+  {% for d in docs %}
+  <details class="explain" {{ "open" if loop.first else "" }}><summary><code>{{ d.path.as_posix() }}</code></summary><div class="prose">{{ d.body | markdown | safe }}</div></details>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if proposed_threads %}
+<section class="card">
+  <h2>{{ ui.icon("graph") }} Threads waiting for approval <span class="hint">{{ proposed_threads | length }}</span></h2>
+  <ul class="plain">{% for t in proposed_threads %}<li><a href="/threads/{{ t.slug }}">{{ t.name }}</a> <span class="muted">{{ t.question }}</span> <form class="inline" method="post" action="/actions/thread/{{ t.slug }}/approve"><button type="submit" class="quiet">Approve</button></form> <form class="inline" method="post" action="/actions/thread/{{ t.slug }}/reject"><button type="submit" class="quiet danger">Reject</button></form></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if revisions %}
+<section class="card">
+  <h2>{{ ui.icon("list") }} Revised concepts waiting for approval <span class="hint">{{ revisions | length }}; a new body, new criteria, or both; past grades keep the criteria version they were marked against</span></h2>
+  {% set folders = revisions | map(attribute='folder') | unique | list %}
+  {% for folder in folders %}
+  <form method="post" action="/actions/revision/{{ folder }}/apply-all" class="actions"><button type="submit">Apply every revision in {{ folder }}</button></form>
+  {% endfor %}
+  <table>
+    <thead><tr><th>Concept</th><th>Version</th><th class="num">Points</th><th>Slots</th><th></th></tr></thead>
+    <tbody>{% for r in revisions %}<tr>
+      <td><a href="/concepts/{{ r.slug }}">{{ r.name }}</a>{% if r.problem %} <span class="warn">{{ r.problem }}</span>{% endif %}</td>
+      <td>{{ r.live_version }} → <strong>{{ r.version }}</strong></td>
+      <td class="num">{{ r.live_points }} → {{ r.points }}</td>
+      <td>{% for s in r.slots %}<span class="pill">{{ s }}</span>{% endfor %}</td>
+      <td class="actions-cell"><form method="post" action="/actions/revision/{{ r.folder }}/{{ r.slug }}/apply"><button type="submit" class="quiet">Apply</button></form><form method="post" action="/actions/revision/{{ r.folder }}/{{ r.slug }}/reject"><button type="submit" class="quiet danger">Reject</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if unconfirmed_concepts %}
+<section class="card">
+  <h2>{{ ui.icon("list") }} Concepts not yet approved <span class="hint">{{ unconfirmed_concepts | length }}</span></h2>
+  <div class="actions">{% for s in subjects %}<form method="post" action="/actions/concepts/approve-all"><input type="hidden" name="subject" value="{{ s }}"><button type="submit">Approve all {{ subject_counts[s] }} concepts of {{ s }}</button></form>{% endfor %}</div>
+  <table>
+    <thead><tr><th>Concept</th><th>Kind</th><th>Layer</th><th>Subjects</th><th>Source confidence</th><th class="num">Criteria</th><th></th></tr></thead>
+    <tbody>{% for c in unconfirmed_concepts %}<tr><td><a href="/concepts/{{ c.slug }}">{{ c.name }}</a></td><td>{{ c.kind | replace("_", " ") }}</td><td>{{ c.layer | replace("_", " ") }}</td><td>{{ c.subjects | join(", ") }}</td><td>{{ c.source_confidence }}</td><td class="num">{{ c.criteria | length }}</td><td class="actions-cell"><form method="post" action="/actions/concept/{{ c.slug }}/approve"><button type="submit" class="quiet">Approve</button></form><form method="post" action="/actions/concept/{{ c.slug }}/reject"><button type="submit" class="quiet danger">Reject</button></form></td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if proposed_links or unconfirmed_links %}
+<section class="card">
+  <h2>{{ ui.icon("link") }} Links not yet approved <span class="hint">{{ (proposed_links | length) + (unconfirmed_links | length) }}</span></h2>
+  <div class="actions">{% for f in link_files %}<form method="post" action="/actions/links/approve-all"><input type="hidden" name="file" value="{{ f }}"><button type="submit">Approve every link in {{ f }}</button></form>{% endfor %}</div>
+  <table>
+    <thead><tr><th>From</th><th>To</th><th>Type</th><th>Justification</th><th>Where</th><th></th></tr></thead>
+    <tbody>
+    {% for lk in proposed_links + unconfirmed_links %}
+    <tr><td><code>{{ lk.from }}</code></td><td><code>{{ lk.to }}</code></td><td>{{ lk.type | replace("_", " ") }}</td><td>{{ lk.justification }}</td><td class="muted">{{ lk.proposed_in or "links.yaml" }}</td><td class="actions-cell"><form method="post" action="/actions/link/approve"><input type="hidden" name="key" value="{{ lk.id or (lk.from ~ "|" ~ lk.type ~ "|" ~ lk.to) }}"><button type="submit" class="quiet">Approve</button></form><form method="post" action="/actions/link/reject"><input type="hidden" name="key" value="{{ lk.id or (lk.from ~ "|" ~ lk.type ~ "|" ~ lk.to) }}"><button type="submit" class="quiet danger">Reject</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if leeches %}
+<section class="card">
+  <h2>{{ ui.icon("warn") }} Leech proposals</h2>
+  <p class="muted">Three consecutive cold failures: the scheduler stopped rescheduling and asks for a decision (rewrite or split the criteria, add a missing prerequisite, or retire). Repeated failure is treated as a bad prompt or a missing prerequisite, not a bad memory.</p>
+  <ul class="plain">{% for l in leeches %}<li>{% if l is mapping %}<strong>{{ l.get("key") }}</strong> {{ l.get("note", "") }}<form class="inline" method="post" action="/actions/leech/{{ l.get("key") }}"><select name="choice"><option value="rewrite">rewrite the criteria</option><option value="split">split the concept</option><option value="prerequisite">insert a missing prerequisite</option><option value="retire">retire it</option></select><button type="submit" class="quiet">Decide</button></form>{% else %}{{ l }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if requests %}
+<section class="card">
+  <h2>{{ ui.icon("layers") }} Requests <span class="hint">each runs as a research job; <a href="/jobs">Research jobs</a> starts any that is waiting</span></h2>
+  <ul class="plain">{% for r in requests %}<li>{% if r is mapping and r.get("kind") == "thread" %}Thread: <strong>{{ r.get("question") }}</strong>{% elif r is mapping and r.get("kind") == "graph-from-attempt" %}Graph updates from <a href="/attempts/{{ r.get("attempt") }}">your answer on {{ r.get("slug") }}</a>{% elif r is mapping and r.get("kind") in ("leech", "leech-rewrite", "leech-split", "leech-prerequisite", "criteria") %}{{ r.get("kind") | replace("-", " ") }}{% if r.get("choice") %} ({{ r.get("choice") }}){% endif %} on <strong>{{ r.get("slug") or r.get("key") }}</strong>{% elif r is mapping and r.get("kind") == "regrade" %}Re-grade <a href="/attempts/{{ r.get("attempt") }}">{{ r.get("attempt") }}</a>{% else %}Open one layer deeper on <strong>{{ r.get("slug", r) if r is mapping else r }}</strong>{% endif %}{% if r is mapping and r.get("job") %} · <a href="/jobs/{{ r.get("job") }}">job</a>{% endif %}{% if r is mapping and r.get("requested") %} <span class="muted">({{ r.get("requested") | day }})</span>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

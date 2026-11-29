@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Search · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Search</h1>
+    <p class="muted">Everything on record: concept names, definitions, criteria and questions; your transcripts and feedback; session summaries; reports; misconceptions.</p>
+  </div>
+</header>
+<section class="card">
+  <form class="inline-search" method="get" action="/search"><input name="q" value="{{ q }}" placeholder="search everything" autofocus><button type="submit">Search</button></form>
+  {% if q and not hits %}<p class="muted">Nothing matches “{{ q }}”.</p>{% endif %}
+  {% if hits %}
+  <table>
+    <thead><tr><th>Kind</th><th>Where</th><th>Match</th></tr></thead>
+    <tbody>{% for h in hits %}<tr><td><span class="pill">{{ h.kind }}</span></td><td><a href="{{ h.href }}">{{ h.title }}</a>{% if h.where %} <span class="muted">{{ h.where }}</span>{% endif %}</td><td class="muted">{{ h.snippet }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

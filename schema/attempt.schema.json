@@ -1,0 +1,694 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "attempt.schema.json",
+  "title": "Attempt record",
+  "description": "attempts/{date}/{time}-{slug}.json. Written by the agent; marks by coach grade; scores by coach score; metrics by coach metrics. An attempt is cold unless something about the item was shown first; cold: false requires assisted_reason and vice versa.",
+  "type": "object",
+  "required": [
+    "id",
+    "timestamp",
+    "item_type",
+    "slug",
+    "mode",
+    "cold",
+    "prompt",
+    "transcript",
+    "models"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "session": {
+      "type": "string",
+      "description": "sessions/{date}.md"
+    },
+    "item_type": {
+      "enum": [
+        "concept",
+        "link",
+        "misconception"
+      ]
+    },
+    "slug": {
+      "type": "string"
+    },
+    "link_id": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "learn",
+        "review",
+        "assess",
+        "explain",
+        "connect",
+        "classify",
+        "what_if",
+        "defend",
+        "critique",
+        "compare",
+        "diagnose",
+        "decide",
+        "handson"
+      ]
+    },
+    "assess_style": {
+      "enum": [
+        "understanding",
+        "first_principles",
+        "interview"
+      ]
+    },
+    "cold": {
+      "type": "boolean"
+    },
+    "assisted_reason": {
+      "enum": [
+        "learn_step",
+        "show_me",
+        "guided_compare",
+        "second_attempt"
+      ]
+    },
+    "guess": {
+      "type": "string",
+      "description": "the 30-second guess before a learn step"
+    },
+    "confidence": {
+      "type": "object",
+      "required": [
+        "rating",
+        "when"
+      ],
+      "properties": {
+        "rating": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "when": {
+          "enum": [
+            "cold",
+            "immediate"
+          ]
+        }
+      }
+    },
+    "prompt": {
+      "type": "object",
+      "required": [
+        "text",
+        "lens",
+        "gate_passed",
+        "criteria_ids"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "lens": {
+          "type": "string"
+        },
+        "audience": {
+          "enum": [
+            "newcomer",
+            "peer",
+            "expert"
+          ]
+        },
+        "gate_passed": {
+          "type": "boolean"
+        },
+        "criteria_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "role",
+          "text"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "answer",
+              "probe",
+              "show_me"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "input": {
+            "enum": [
+              "voice",
+              "typed",
+              "pasted"
+            ]
+          },
+          "words": {
+            "type": "array",
+            "description": "word timings from the voice helper",
+            "items": {
+              "type": "object",
+              "required": [
+                "w",
+                "start",
+                "end"
+              ],
+              "properties": {
+                "w": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "image",
+              "excalidraw",
+              "code",
+              "design",
+              "file",
+              "audio"
+            ]
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "decision_list": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Defend mode"
+    },
+    "planted": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "critique variant; hidden from the user"
+    },
+    "grading": {
+      "type": "object",
+      "required": [
+        "criteria_version",
+        "rubric_version",
+        "marks",
+        "samples",
+        "low_confidence"
+      ],
+      "properties": {
+        "criteria_version": {
+          "type": "integer"
+        },
+        "rubric_version": {
+          "type": "integer"
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "mark"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "mark": {
+                "enum": [
+                  "present",
+                  "partial",
+                  "absent"
+                ]
+              },
+              "quote": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "agreement": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "mark": {
+                      "enum": [
+                        "present",
+                        "partial"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "quote"
+                  ],
+                  "properties": {
+                    "quote": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            ],
+            "description": "A present or partial mark must carry a verbatim quote; absent may carry null."
+          }
+        },
+        "must_not_hits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "quote"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "criterion",
+              "type"
+            ],
+            "properties": {
+              "criterion": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "missing_fact",
+                  "flawed_model",
+                  "weak_reasoning",
+                  "communication"
+                ]
+              },
+              "confident_wrong": {
+                "type": "boolean"
+              },
+              "attributed_to": {
+                "type": "string",
+                "description": "slug of the concept the gap really belongs to"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "samples": {
+          "type": "array",
+          "description": "every raw grader sample, verbatim",
+          "items": {
+            "type": "object"
+          }
+        },
+        "low_confidence": {
+          "type": "boolean"
+        },
+        "grader_confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "disputed": {
+          "type": "boolean"
+        },
+        "dispute_note": {
+          "type": "string"
+        }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "required": [
+        "accuracy",
+        "mechanism",
+        "structure",
+        "transfer",
+        "overall",
+        "outcome",
+        "fsrs_rating"
+      ],
+      "properties": {
+        "accuracy": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "mechanism": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "structure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "transfer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "overall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "outcome": {
+          "enum": [
+            "fail",
+            "pass_with_gaps",
+            "solid",
+            "complete"
+          ]
+        },
+        "fsrs_rating": {
+          "enum": [
+            "again",
+            "hard",
+            "good",
+            "easy",
+            null
+          ]
+        }
+      }
+    },
+    "speech_metrics": {
+      "type": "object",
+      "properties": {
+        "words_per_minute": {
+          "type": "number"
+        },
+        "filler_count": {
+          "type": "integer"
+        },
+        "hedge_count": {
+          "type": "integer"
+        },
+        "long_pauses": {
+          "type": "integer"
+        },
+        "seconds_to_first_key_point": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "answer_seconds": {
+          "type": "number"
+        },
+        "flagged": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "text",
+              "start"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "filler",
+                  "hedge",
+                  "pause"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "start": {
+                "type": "number"
+              },
+              "dismissed": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "feedback": {
+      "type": "object",
+      "properties": {
+        "top": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string"
+          }
+        },
+        "sections": {
+          "type": "object"
+        }
+      }
+    },
+    "second_attempt": {
+      "type": "object",
+      "description": "same shape as grading + scores, never counted for retention"
+    },
+    "models": {
+      "type": "object",
+      "required": [
+        "tutor",
+        "grader"
+      ],
+      "properties": {
+        "tutor": {
+          "type": "string"
+        },
+        "prober": {
+          "type": "string"
+        },
+        "grader": {
+          "type": "string",
+          "description": "provider:model exactly as configured"
+        },
+        "researcher": {
+          "type": "string"
+        }
+      }
+    },
+    "audio_kept": {
+      "type": "boolean"
+    },
+    "criteria": {
+      "type": "array",
+      "description": "Inline criteria for defend, critique and compare attempts (the decision list, the planted weaknesses, the comparison), graded instead of a concept file's criteria. Same shape as concept criteria; source is optional.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "axes",
+          "must_not"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z]+[0-9]+$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "axes": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "accuracy": {
+                "type": "number",
+                "minimum": 0
+              },
+              "mechanism": {
+                "type": "number",
+                "minimum": 0
+              },
+              "structure": {
+                "type": "number",
+                "minimum": 0
+              },
+              "transfer": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          },
+          "must_not": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_confidence": {
+            "enum": [
+              "solid",
+              "thin",
+              "conflicting",
+              "dated",
+              "personal"
+            ]
+          },
+          "concept": {
+            "type": "string",
+            "description": "the concept slug this decision or pattern maps to"
+          },
+          "slot": {
+            "enum": [
+              "problem",
+              "mechanism",
+              "limits",
+              "connection"
+            ]
+          }
+        }
+      }
+    },
+    "concepts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "concept slugs this attempt is evidence about (defend, critique, compare)"
+    },
+    "work": {
+      "type": "object",
+      "description": "defend: the pasted work",
+      "properties": {
+        "kind": {
+          "enum": [
+            "code",
+            "design",
+            "text"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        }
+      }
+    },
+    "comparison": {
+      "type": "string",
+      "description": "compare: comparisons/… record"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "cold": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "assisted_reason"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "assisted_reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cold": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "defend",
+              "critique",
+              "compare"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "criteria"
+        ]
+      }
+    }
+  ]
+}

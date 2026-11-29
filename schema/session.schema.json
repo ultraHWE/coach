@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "session.schema.json",
+  "title": "Session summary frontmatter",
+  "description": "The YAML frontmatter of sessions/{date}.md. The body is the narrative summary the agent reads back next time.",
+  "type": "object",
+  "required": [
+    "date",
+    "minutes",
+    "items",
+    "next"
+  ],
+  "properties": {
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "minutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "attempt",
+          "outcome"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "fail",
+              "pass_with_gaps",
+              "solid",
+              "complete",
+              "assisted"
+            ]
+          }
+        }
+      }
+    },
+    "misconceptions_seen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "proposals_pending": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "leech_proposals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "next": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

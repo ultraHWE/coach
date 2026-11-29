@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Session {{ item.date }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/sessions">Sessions</a> › {{ item.name }}</p>
+<header class="page">
+  <div>
+    <h1>Session {{ item.date }}</h1>
+    <p class="muted"><code>{{ item.path.as_posix() }}</code>{% if item.problem %} · <span class="warn">{{ item.problem }}</span>{% endif %}</p>
+  </div>
+</header>
+
+{% set f = item.front %}
+<div class="stats">
+  <div class="stat"><div class="value">{{ f.get("minutes", "–") }}</div><div class="label">minutes</div></div>
+  <div class="stat"><div class="value">{{ f.get("items", []) | length }}</div><div class="label">items</div></div>
+</div>
+
+{% if f.get("items") %}
+<section class="card">
+  <h2>{{ ui.icon("list") }} Items</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Outcome</th><th>Attempt</th></tr></thead>
+    <tbody>{% for it in f["items"] %}<tr>
+      <td><code>{{ it.key }}</code></td>
+      <td>{{ ui.outcome(it.outcome) }}</td>
+      <td>{% if it.attempt %}<a href="/attempts/{{ it.attempt | stem }}">{{ it.attempt | short(60) }}</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if f.get("next") %}
+<section class="card soft"><h2>{{ ui.icon("play") }} Next time</h2><p>{{ f["next"] }}</p></section>
+{% endif %}
+
+<section class="card"><div class="prose">{{ item.body | markdown | safe }}</div></section>
+{% endblock %}

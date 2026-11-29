@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Threads · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Threads</h1>
+    <p class="muted">A thread answers one question across subjects: rows are the stages of the answer, columns are the fields, the cells are the concepts. Colour is your comfort. The agent proposes threads; you approve them on the Proposals page.</p>
+  </div>
+</header>
+
+{% if not rows %}
+<section class="card">{{ ui.empty("No threads yet.", "Ask for one below; a research job proposes it.") }}</section>
+{% else %}
+<section class="card">
+  <table>
+    <thead><tr><th>Thread</th><th>Question</th><th class="num">Concepts</th><th class="num">Links</th><th class="num">Gaps</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><a href="/threads/{{ r.thread.slug }}">{{ r.thread.name }}</a>{% if r.thread.proposed %} <span class="pill">proposed</span>{% endif %}{% if r.thread.problem %} <span class="warn">{{ r.thread.problem }}</span>{% endif %}</td>
+      <td class="muted">{{ r.thread.question }}</td>
+      <td class="num">{{ r.view.coverage.concepts if r.view else "" }}</td>
+      <td class="num">{{ r.view.coverage.links if r.view else "" }}</td>
+      <td class="num">{{ r.view.gaps | length if r.view else "" }}</td>
+      <td class="actions-cell">{% if r.thread.proposed %}<form method="post" action="/actions/thread/{{ r.thread.slug }}/approve"><button type="submit" class="quiet">Approve</button></form><form method="post" action="/actions/thread/{{ r.thread.slug }}/reject"><button type="submit" class="quiet danger">Reject</button></form>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card soft">
+  <h2>{{ ui.icon("inbox") }} Ask for a thread</h2>
+  <p class="muted">Write the question you want answered across the graph. A research job proposes the thread right away (Inbox &gt; Research jobs); you approve it here.</p>
+  <form method="post" action="/actions/thread-request" class="inline">
+    <input name="question" placeholder="e.g. How does a system notice a failure, contain it, recover and prove it?" required style="min-width: 28rem">
+    <button type="submit" class="quiet">Request</button>
+  </form>
+</section>
+{% endblock %}

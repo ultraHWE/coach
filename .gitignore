@@ -1,0 +1,40 @@
+# secrets
+.env
+.claude/settings.local.json
+config/.app-token
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# audio is deleted after transcription by default; anything kept per session lives beside its attempt
+inbox/*.wav
+inbox/*.flac
+
+# app build artefacts (if the app ever gets a bundler)
+app/node_modules/
+app/dist/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# app log
+logs/
+
+# tool caches
+.pytest_cache/
+.ruff_cache/
+
+# the app's working state: recomputed or ephemeral, never a record
+inbox/talk-session.json
+inbox/latest.json
+inbox/latest.txt
+inbox/queue.json
+inbox/graph-check.json
+inbox/jobs/
+inbox/*.webm

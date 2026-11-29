@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/reports/{{ kind }}">{{ title }}</a> › {{ item.name }}</p>
+<header class="page">
+  <div>
+    <h1>{{ item.name }}</h1>
+    <p class="muted"><code>{{ item.path.as_posix() }}</code>{% if item.problem %} · <span class="warn">{{ item.problem }}</span>{% endif %}</p>
+  </div>
+</header>
+
+{% set f = item.front %}
+{% if kind == "assessments" and f.placements is defined %}
+<div class="stats">
+  {% for name in ["demonstrated", "shaky", "unknown", "not_tested"] %}
+  <div class="stat"><div class="value">{{ f.placements | selectattr("placement", "equalto", name) | list | length }}</div><div class="label">{{ name | replace("_", " ") }}</div></div>
+  {% endfor %}
+</div>
+<section class="card">
+  <h2>{{ ui.icon("list") }} Placement <span class="hint">{{ f.topic }} · {{ f.style | replace("_", " ") }} style · {{ f.minutes }} minutes</span></h2>
+  <table>
+    <thead><tr><th>Concept</th><th>Placement</th><th>Evidence</th><th>Note</th></tr></thead>
+    <tbody>{% for pl in f.placements %}<tr><td>{% if pl.slug in index %}<a href="/concepts/{{ pl.slug }}">{{ index[pl.slug].name }}</a>{% else %}<code>{{ pl.slug }}</code>{% endif %}</td><td><span class="pill placement-{{ pl.placement }}">{{ pl.placement | replace("_", " ") }}</span></td><td>{% if pl.evidence %}<a href="/attempts/{{ pl.evidence }}">{{ pl.evidence | short(40) }}</a>{% endif %}</td><td class="muted">{{ pl.note or "" }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if f.root_gaps %}<h3>Root gaps</h3><nav class="chips">{% for g in f.root_gaps %}<a href="/concepts/{{ g }}">{{ index[g].name if g in index else g }}</a>{% endfor %}</nav>{% endif %}
+  {% if f.cross_topic %}<h3>Cross-topic connections</h3><ul class="plain">{% for c in f.cross_topic %}<li>{{ ui.mark("present" if c.made else "absent") }} {{ c.from }} ↔ {{ c.to }}{% if c.evidence %} <span class="muted">({{ c.evidence }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if f.signals %}<h3>Interview signals</h3><p>{% for axis, s in f.signals.items() %}<span class="pill">{{ axis }} {{ s }}</span> {% endfor %}</p>{% endif %}
+</section>
+{% if previous %}
+<section class="card">
+  <h2>{{ ui.icon("chart") }} Change since <a href="/reports/assessments/{{ previous.name }}">{{ previous.date }}</a></h2>
+  {% if changes %}<ul class="plain">{% for c in changes %}<li>{{ index[c.slug].name if c.slug in index else c.slug }}: {{ c.before | replace("_", " ") }} → <strong>{{ c.after | replace("_", " ") }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No placement changed.</p>{% endif %}
+</section>
+{% endif %}
+{% elif kind == "comparisons" and f.files is defined %}
+<section class="card">
+  <h2>{{ ui.icon("list") }} Files compared <span class="hint">{{ f.variant }} variant · {{ f.files | length }} files</span></h2>
+  <table>
+    <thead><tr><th>File</th><th>Kind</th><th>Summary</th></tr></thead>
+    <tbody>{% for fl in f.files %}<tr><td><code>{{ fl.path }}</code></td><td>{{ fl.kind or "" }}</td><td class="muted">{{ fl.summary or "" }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>{{ ui.icon("layers") }} Patterns found</h2>
+  {% if f.patterns %}
+  <table>
+    <thead><tr><th>Pattern</th><th>Concept</th><th>Uses</th><th>In files</th><th>You found it</th></tr></thead>
+    <tbody>{% for pt in f.patterns %}<tr><td>{{ pt.name }}</td><td>{% if pt.slug %}{% if pt.slug in index %}<a href="/concepts/{{ pt.slug }}">{{ index[pt.slug].name }}</a>{% if not index[pt.slug].confirmed %} <span class="pill warn-pill">proposed</span>{% endif %}{% else %}<code>{{ pt.slug }}</code> <span class="pill warn-pill">not yet a concept</span>{% endif %}{% endif %}</td><td>{% for u in pt.uses or [] %}<a class="pill" href="/concepts/{{ u }}">{{ index[u].name if u in index else u }}</a>{% endfor %}</td><td class="muted">{{ (pt.files or []) | join(", ") }}</td><td>{% if pt.found_by_user is defined %}{{ ui.mark("present" if pt.found_by_user else "absent") }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">None named.</p>{% endif %}
+  {% if f.outliers %}<h3>Outliers</h3><ul class="plain">{% for o in f.outliers %}<li><code>{{ o.path }}</code>: {{ o.why }}</li>{% endfor %}</ul>{% endif %}
+  {% if f.attempt %}<p class="muted">Graded answer: <a href="/attempts/{{ f.attempt | replace('attempts/', '') | replace('.json', '') }}">{{ f.attempt }}</a></p>{% endif %}
+</section>
+{% elif kind == "changes" and f.decisions is defined %}
+<section class="card">
+  <h2>{{ ui.icon("shield") }} Decisions <span class="hint">{{ f.subject }} · {{ f.trigger or "review" }}</span></h2>
+  <table>
+    <thead><tr><th>Kind</th><th>Proposal</th><th>Decision</th><th>Note</th></tr></thead>
+    <tbody>{% for d in f.decisions %}<tr><td>{{ d.kind }}</td><td>{{ d.what }}</td><td><span class="pill decision-{{ d.decision }}">{{ d.decision }}</span></td><td class="muted">{{ d.note or "" }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <div class="grid">
+    {% for key, label in [("added", "Added"), ("merged", "Merged"), ("relinked", "Re-linked"), ("moved", "Moved"), ("cross_topic_links", "Cross-topic links")] if f.get(key) %}
+    <section class="card soft"><h2>{{ label }} <span class="hint">{{ f[key] | length }}</span></h2><nav class="chips">{% for v in f[key] %}{% if v in index %}<a href="/concepts/{{ v }}">{{ index[v].name }}</a>{% else %}<a>{{ v }}</a>{% endif %}{% endfor %}</nav></section>
+    {% endfor %}
+  </div>
+</section>
+{% elif f %}
+<section class="card soft"><ul class="plain">{% for k, v in f.items() %}<li><strong>{{ k }}</strong>: {{ v }}</li>{% endfor %}</ul></section>
+{% endif %}
+
+<section class="card"><div class="prose">{{ item.body | markdown | safe }}</div></section>
+{% endblock %}

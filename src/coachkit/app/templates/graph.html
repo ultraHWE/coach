@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Graph · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Graph</h1>
+    <p class="muted">The ladder shows what a concept needs and what builds on it; the path shows the chain you must own to explain it; everything shows every link type; threads answer one question across subjects. Node colour is your comfort once a concept has been graded. Click a concept to open it; hover for its definition. The layout never moves between visits.</p>
+  </div>
+</header>
+
+{% if not concepts %}
+<section class="card">{{ ui.empty("No concepts yet.", "Add a subject under Settings > Library: a research job proposes its concepts for your approval.") }}</section>
+{% else %}
+<section class="card">
+  <nav class="tabs">
+    <a href="/graph?center={{ center }}&view=ladder" class="{{ 'active' if view == 'ladder' else '' }}">Ladder</a>
+    <a href="/graph?center={{ center }}&view=path" class="{{ 'active' if view == 'path' else '' }}">Path</a>
+    <a href="/graph?center={{ center }}&view=all&hops={{ hops }}" class="{{ 'active' if view == 'all' else '' }}">Everything</a>
+    <a href="/threads">Threads</a>
+  </nav>
+  <form class="graph-controls" method="get" action="/graph">
+    <input type="hidden" name="view" value="{{ view }}">
+    <label>Around
+      <select name="center">
+        {% for s in subjects %}<optgroup label="{{ s }}">{% for c in concepts if s in c.subjects %}<option value="{{ c.slug }}" {{ "selected" if c.slug == center else "" }}>{{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select>
+    </label>
+    {% if view != "path" %}
+    <label>Links away
+      <select name="hops"><option value="1" {{ "selected" if hops == 1 else "" }}>1</option><option value="2" {{ "selected" if hops == 2 else "" }}>2</option></select>
+    </label>
+    {% endif %}
+    {% if view == "all" %}
+    <fieldset class="types">
+      {% for t in link_types %}<label class="check"><input type="checkbox" name="types" value="{{ t }}" {{ "checked" if t in wanted else "" }}> {{ t | replace("_", " ") }}</label>{% endfor %}
+      <label class="check"><input type="checkbox" name="proposed" value="1" {{ "checked" if proposed else "" }}> show proposed</label>
+    </fieldset>
+    {% endif %}
+    <button type="submit" class="quiet">Show</button>
+  </form>
+
+  {% if view == "path" %}
+  <p class="muted">The prerequisite chains from the roots up to <a href="/concepts/{{ center }}">{{ center_concept.name if center_concept else center }}</a>: what you must own, in order, before you can explain it from first principles. Colour is mastery.</p>
+  {% if chains %}
+  {% for chain in chains %}
+  <ol class="path">{% for slug in chain %}<li><a href="/concepts/{{ slug }}">{{ index[slug].name if slug in index else slug }}</a> {{ ui.state(index[slug].state if slug in index else "unseen") }}</li>{% endfor %}</ol>
+  {% endfor %}
+  {% else %}<p class="muted">No prerequisites: this is a root.</p>{% endif %}
+  {% elif svg %}
+  <div class="graph-wrap">{{ svg | safe }}</div>
+  <p class="muted">
+    {% if view == "ladder" %}Prerequisites below, what builds on it above; only <em>requires</em> links.{% else %}{{ shown }} concept{{ "" if shown == 1 else "s" }}, {{ shown_edges }} link{{ "" if shown_edges == 1 else "s" }}.{% endif %}
+    Fill: {{ ui.state("unseen") }} {{ ui.state("introduced") }} {{ ui.state("demonstrated") }} {{ ui.state("retained") }}. Thick border: the centre. Dashed border: no confirmed link.</p>
+  {% if folded %}<p class="muted">Also connected, not drawn: {% for c in folded %}<a class="pill" href="/graph?center={{ c.slug }}">{{ c.name }}</a>{% endfor %}</p>{% endif %}
+  {% if center_concept and view == "ladder" %}
+  {% set parts = center_concept.links("part_of") %}{% set neighbours = center_concept.links("neighbour") %}
+  {% if parts %}<p class="muted">Part of: {% for t in parts %}<a class="pill" href="/concepts/{{ t | slugify }}">{{ t }}</a>{% endfor %}</p>{% endif %}
+  {% if neighbours %}<p class="muted">Often confused with: {% for t in neighbours %}<a class="pill" href="/concepts/{{ t | slugify }}">{{ t }}</a>{% endfor %}</p>{% endif %}
+  {% endif %}
+  {% endif %}
+</section>
+
+<div class="stats">
+  <div class="stat"><div class="value">{{ concepts | length }}</div><div class="label">concepts</div></div>
+  <div class="stat"><div class="value">{{ links | length }}</div><div class="label">links in links.yaml</div></div>
+  <div class="stat"><div class="value">{{ unconfirmed }}</div><div class="label">proposed links</div></div>
+  <div class="stat"><div class="value">{{ orphans | length }}</div><div class="label">concepts with no confirmed link</div></div>
+</div>
+
+{% if subjects %}
+<section class="card">
+  <h2>{{ ui.icon("layers") }} Subjects</h2>
+  <nav class="chips">{% for s, n in subjects.items() %}<a href="/concepts?subject={{ s }}">{{ s }} <span class="pill">{{ n }}</span></a>{% endfor %}</nav>
+</section>
+{% endif %}
+
+{% if orphans %}
+<section class="card">
+  <h2>{{ ui.icon("warn") }} Concepts with no confirmed link</h2>
+  <nav class="chips">{% for c in orphans %}<a href="/graph?center={{ c.slug }}">{{ c.name }}</a>{% endfor %}</nav>
+</section>
+{% endif %}
+
+{% if not tables %}<p class="muted"><a href="/graph?center={{ center }}&view={{ view }}&tables=1">Every link as a table</a> ({{ links | length }} rows)</p>{% else %}
+<details class="explain" open>
+  <summary>Every link as a table</summary>
+  {% for type, group in by_type.items() if group %}
+  <section class="card">
+    <h2>{{ ui.icon("link") }} {{ type | replace("_", " ") }} <span class="hint">{{ group | length }}</span></h2>
+    <table>
+      <thead><tr><th>From</th><th>To</th><th>Justification</th><th>Confirmed</th></tr></thead>
+      <tbody>
+      {% for lk in group %}
+      <tr>
+        <td>{% if lk.from in index %}<a href="/concepts/{{ lk.from }}">{{ index[lk.from].name }}</a>{% else %}<code>{{ lk.from }}</code>{% endif %}</td>
+        <td>{% if lk.to in index %}<a href="/concepts/{{ lk.to }}">{{ index[lk.to].name }}</a>{% else %}<code>{{ lk.to }}</code>{% endif %}{% if lk.principle %} <span class="muted">(principle: {{ lk.principle }})</span>{% endif %}</td>
+        <td>{{ lk.justification }}</td>
+        <td>{% if lk.confirmed %}<span class="pill ok">yes</span>{% else %}<span class="pill warn-pill">proposed</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

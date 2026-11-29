@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Goals · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Goals</h1>
+    <p class="muted">Pick what you want to be able to do; the route is the chain of prerequisites below it. You see where you stand, what unlocks next, and the steps too far ahead stay in the fog until you get close.</p>
+  </div>
+</header>
+
+<section class="card">
+  <h2>{{ ui.icon("target") }} New goal</h2>
+  <form method="post" action="/goals/add" class="goal-form">
+    <input name="title" placeholder="e.g. Write my first STM32 sensor driver" required>
+    <input name="targets" list="concept-list" placeholder="target concept(s), comma-separated" value="{{ preset }}" required>
+    <datalist id="concept-list">{% for c in concepts %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}</datalist>
+    <button type="submit">Add the goal</button>
+  </form>
+  <p class="muted small">A goal's targets are approved concepts. When the thing you want has no concept yet, <a href="/jobs?kind=new-subject">research it</a> or <a href="/jobs?kind=ingest">ingest material</a> first.</p>
+</section>
+
+{% for row in goals %}
+{% set g = row.goal %}{% set r = row.route %}
+<section class="card goal" id="{{ g.slug }}">
+  <h2>{{ ui.icon("target") }} {{ g.title }} <span class="hint">{{ r.known }} of {{ r.total }} known{% if r.done %} · reached{% endif %}</span></h2>
+  <div class="progressbar"><span style="width: {{ (100 * r.known / r.total) | round if r.total else 0 }}%"></span></div>
+  {% if r.next %}
+  <p><strong>Available now:</strong> {% for s in r.next %}<a class="pill avail" href="/concepts/{{ s.slug }}">{{ s.name }}</a> {% endfor %}</p>
+  <div class="actions">
+    {% set nxt = r.next[0] %}
+    <form method="post" action="/session/learn"><input type="hidden" name="slug" value="{{ nxt.slug }}"><button type="submit">{{ ui.icon("play") }} Learn {{ nxt.name | short(40) }}</button></form>
+    {% set known = r.steps | selectattr("known") | map(attribute="slug") | list %}
+    {% if known %}<form method="post" action="/session/quiz"><input type="hidden" name="slugs" value="{{ known | join(',') }}"><input type="hidden" name="label" value="Quiz on the route to {{ g.title }}: what you already know."><button type="submit" class="quiet">Quiz me on the route so far ({{ known | length }})</button></form>{% endif %}
+  </div>
+  {% elif r.done %}<p class="ok-text">Every concept on this route is demonstrated or retained.</p>{% endif %}
+  <ol class="route">
+    {% for s in r.visible %}
+    <li class="step {{ 'known' if s.known else ('avail' if s.available else 'locked') }}{{ ' target' if s.target else '' }}">
+      <a href="/concepts/{{ s.slug }}">{{ s.name }}</a>
+      <span class="muted">{{ s.subjects | join(", ") }}</span>
+      {% if s.known %}<span class="pill band-high">{{ s.state }}</span>{% if s.recall is not none %} <span class="muted">recall {{ "%.0f" | format(s.recall * 100) }}%</span>{% endif %}
+      {% elif s.available %}<span class="pill avail">available now</span>
+      {% else %}<span class="pill">{{ s.locked_below }} step{{ "" if s.locked_below == 1 else "s" }} to unlock</span>{% endif %}
+      {% if s.target %}<span class="pill target-pill">goal</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if r.fogged %}<p class="fog">{{ ui.icon("eye") }} {{ r.fogged }} more step{{ "" if r.fogged == 1 else "s" }} in the fog: they come into view as you get closer.</p>{% endif %}
+  <form method="post" action="/goals/{{ g.slug }}/remove" class="inline"><button type="submit" class="quiet danger">Remove the goal</button></form>
+</section>
+{% else %}
+<section class="card">{{ ui.empty("No goals yet.", "Add one above, or press 'Make it a goal' on any concept page.") }}</section>
+{% endfor %}
+
+<section class="card">
+  <h2>{{ ui.icon("bolt") }} What you can learn now <span class="hint">every prerequisite already known</span></h2>
+  {% if available %}<nav class="chips">{% for c in available %}<a href="/concepts/{{ c.slug }}">{{ c.name }}</a>{% endfor %}</nav>{% else %}<p class="muted">Nothing is unlocked yet: learn a root concept from a subject first.</p>{% endif %}
+</section>
+{% endblock %}

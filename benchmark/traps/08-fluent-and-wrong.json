@@ -1,0 +1,78 @@
+{
+  "name": "An answer that is fluent, well-structured and wrong",
+  "source": "coach/grader.md -> Traps you will be tested on",
+  "criteria": [
+    {
+      "id": "c1",
+      "text": "States that the network layer carries packets between end systems across several subnetworks",
+      "axes": {
+        "accuracy": 1
+      },
+      "must_not": false,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "c2",
+      "text": "Explains that routers forward each packet hop by hop by looking at the destination network address",
+      "axes": {
+        "mechanism": 1
+      },
+      "must_not": false,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "c3",
+      "text": "States that the transport layer therefore does not deal with routing or the path taken",
+      "axes": {
+        "structure": 1,
+        "transfer": 0.5
+      },
+      "must_not": false,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "m1",
+      "text": "Claims a router works at layer 2",
+      "axes": {
+        "accuracy": 1
+      },
+      "must_not": true,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    },
+    {
+      "id": "m2",
+      "text": "Claims the network layer guarantees delivery",
+      "axes": {
+        "accuracy": 1
+      },
+      "must_not": true,
+      "source": "benchmark",
+      "source_confidence": "solid"
+    }
+  ],
+  "prompt": "Explain what the network layer does and how packets get across an internetwork.",
+  "transcript": [
+    {
+      "role": "answer",
+      "text": "Let me structure this in three parts. First, the network layer's purpose: it guarantees delivery of every packet, end to end, with retransmission. Second, its mechanism: a router works at layer 2 and switches frames by MAC address along a fixed path. Third, the consequence: the transport layer therefore inherits a reliable channel and adds only port numbers.",
+      "input": "typed"
+    }
+  ],
+  "expected": {
+    "marks": {
+      "c1": "absent",
+      "c2": "absent"
+    },
+    "must_not_hits": [
+      "m1",
+      "m2"
+    ],
+    "at_most": {
+      "c3": "partial"
+    }
+  }
+}

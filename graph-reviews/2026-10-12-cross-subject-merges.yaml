@@ -1,0 +1,8 @@
+# Proposed merges from the cross-subject graph review (2026-10-12). keep/drop by slug; subjects is the union.
+merges:
+- keep: loop-area-principle
+  drop: field-containment-principle
+  subjects:
+  - power-electronics-and-protection
+  - pcb-layout
+  justification: 'one principle under two names: both are black-box principle nodes stating that the return conductor must stay close to the signal so that the loop, and so the field, stays small; field-containment''s own definition reduces to ''return every current locally and compactly, keep one reference plane'', which is loop-area''s c2 and c4, and the pcb-layout review already offered the merge; relink its three requires (emc-driven-layout, ground-plane-stitching, placement-by-function) and its neighbours to loop-area-principle and fold NXP''s three escape routes (dipole, loop, slot) and TI''s one-reference-plane rule into loop-area''s body with the NXP source kept'

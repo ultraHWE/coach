@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block content %}
+<header class="page">
+  <div>
+    <h1>Reports</h1>
+    <p class="muted">Assessment reports with placements, what each graph review added, merged or moved, and Compare-mode tables and patterns.</p>
+  </div>
+</header>
+<nav class="tabs">
+  {% for key, (label, folder, _) in kinds.items() %}<a href="/reports/{{ key }}" class="{{ 'active' if key == kind else '' }}">{{ label }}{% if key == 'comparisons' %} (Compare mode){% endif %}{% if key == 'assessments' %} (Assess mode){% endif %}</a>{% endfor %}
+</nav>
+
+{% if not items %}
+<section class="card">{{ ui.empty("No " ~ title | lower ~ " yet.", {"assessments": "Assess a subject on the Session page; the placement report lands here.", "changes": "Graph reviews and new subjects (research jobs) write their proposals and decisions here.", "comparisons": "Start a Compare challenge on the Session page: you say what the pieces share and how they differ, the coach probes, and the record lands here."}[kind]) }}</section>
+{% else %}
+<section class="card">
+  <table>
+    <thead><tr><th>Date</th><th>Record</th><th>Summary</th></tr></thead>
+    <tbody>
+    {% for it in items %}
+    <tr><td class="date">{{ it.date }}</td><td><a href="/reports/{{ kind }}/{{ it.name }}">{{ it.name }}</a>{% if it.problem %} <span class="warn">{{ it.problem }}</span>{% endif %}</td><td class="muted">{{ it.body | striptags | short(140) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

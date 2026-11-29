@@ -1,0 +1,17 @@
+# Closed list of concept kinds. `coach validate` rejects a concept whose kind is not here.
+# Add a kind here first if a subject needs one.
+kinds:
+  - algorithm
+  - data_structure
+  - protocol
+  - mechanism
+  - component
+  - interface
+  - theorem
+  - definition
+  - design_pattern
+  - recurring_pattern   # produced by Compare mode
+  - failure_mode
+  - trade_off
+  - tool
+  - principle           # cross-subject: queueing, feedback, conservation, abstraction layers
