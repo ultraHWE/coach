@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coachkit"
-version = "0.7.0"
+version = "0.8.0"
 description = "Coach: a local, voice-first technical coach. Core scripts (config check, validation, scheduler, grader adapter, metrics) and the web app."
 requires-python = ">=3.11"
 dependencies = [

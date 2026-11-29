@@ -386,6 +386,24 @@ class Manager:
                 job.update(status="failed", error=f"{type(e).__name__}: {e}", ended=_now())
                 save(self.paths, job)
 
+    def active(self) -> bool:
+        """A job is running or waiting to run: the app stays up for it when the tab closes."""
+        return self._current is not None or (
+            self._thread is not None and self._next_queued() is not None
+        )
+
+    def shutdown(self, timeout: float = 20.0) -> None:
+        """The app is stopping: end the running job's process and wait for its clean-up (the
+        guard that restores confirmed records), so no unattended process is left writing."""
+        current = self._current
+        if current is None:
+            return
+        self._kill[current] = "the app was quit while the job ran"
+        self._terminate()
+        deadline = time.monotonic() + timeout
+        while self._current is not None and time.monotonic() < deadline:
+            time.sleep(0.1)
+
     def _next_queued(self) -> dict | None:
         queued = [j for j in list_jobs(self.paths) if j.get("status") == "queued"]
         return min(queued, key=lambda j: j["created"]) if queued else None

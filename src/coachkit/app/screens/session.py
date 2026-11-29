@@ -2,21 +2,30 @@
 
 Modes: today's session, one item, learn a concept, quiz (from concept and goal pages), assess a
 subject, and a challenge (defend, compare, diagnose, decide, hands-on) on the user's material.
-Voice lives here: record, transcribe on this PC, edit the transcript, send."""
+Voice lives here: record, transcribe on this PC, edit the transcript, send.
+
+Every turn runs in the background (`turns.Turns`): the request that starts it returns at once,
+the page shows what the coach is doing and for how long, and polls until it is done. A turn that
+fails is undone and the text handed back, so nothing is recorded twice."""
 
 from __future__ import annotations
 
 import json
+import time
+from urllib.parse import quote
 
+import httpx
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from ... import modes, records, runner
-from ...config import check_config, load_models
+from ...config import check_config, load_models, setting
 from ...providers import ProviderError, build_provider
+from ..turns import Turns, default_wait
 from .common import paths_of, render
 
 router = APIRouter()
+_health_cache: dict[str, tuple[float, str | None]] = {}
 
 
 def _session(request: Request) -> runner.Session:
@@ -24,6 +33,10 @@ def _session(request: Request) -> runner.Session:
     coach = getattr(request.app.state, "talk_coach", None)
     grader = getattr(request.app.state, "talk_grader", None)
     return runner.Session(paths, coach=coach, grader=grader)
+
+
+def _turns(request: Request) -> Turns:
+    return request.app.state.turns
 
 
 def privacy_lines(paths) -> list[dict]:
@@ -53,10 +66,81 @@ def privacy_lines(paths) -> list[dict]:
     return out
 
 
-def _back(msg: str, ok: bool = False) -> RedirectResponse:
-    from urllib.parse import quote
+def local_runtime_problem(paths) -> str | None:
+    """A plain sentence when a role runs on Ollama and Ollama is not answering, else None.
+    Asked before a session starts, so nobody types an answer into a session that cannot grade.
+    The answer is remembered for a few seconds; two tries, because one dropped local connection
+    is not a stopped server."""
+    bases = set()
+    for role in ("tutor", "prober", "grader"):
+        try:
+            p = build_provider(paths, role)
+        except ProviderError:
+            continue
+        if p.type == "ollama":
+            bases.add(p.base_url or "http://localhost:11434")
+    for base in bases:
+        cached = _health_cache.get(base)
+        if cached and time.monotonic() - cached[0] < 5:
+            problem = cached[1]
+        else:
+            problem = "not answering"
+            for _ in range(2):
+                try:
+                    if httpx.get(f"{base}/api/version", timeout=1.5).status_code < 500:
+                        problem = None
+                        break
+                except httpx.HTTPError:
+                    continue
+            _health_cache[base] = (time.monotonic(), problem)
+        if problem:
+            return (
+                f"Ollama is not answering at {base}, so the local models cannot run. Start the "
+                "Ollama app (or run `ollama serve` in a terminal), then reload this page."
+            )
+    return None
 
+
+def _preflight(request: Request) -> str | None:
+    """Why a session cannot start right now, or None. Skipped when a test injects its own coach."""
+    if getattr(request.app.state, "talk_coach", None) is not None:
+        return None
+    paths = paths_of(request)
+    try:
+        runner.tutor_provider(paths)
+    except ProviderError as e:
+        return f"The tutor cannot be reached: {e}"
+    return local_runtime_problem(paths)
+
+
+def _back(msg: str, ok: bool = False) -> RedirectResponse:
     return RedirectResponse(f"/session?msg={quote(msg)}&ok={'1' if ok else '0'}", status_code=303)
+
+
+def _wants_json(request: Request) -> bool:
+    return request.headers.get("x-coach") == "fetch"
+
+
+def _submit(request: Request, call, *, draft: str = "", turn_id: str = "", check: bool = False):
+    """Start a turn in the background and answer at once (JSON for the page's own fetch, a
+    redirect for a plain form post). A fast turn is waited for briefly so its result shows."""
+    if check:
+        problem = _preflight(request)
+        if problem:
+            if _wants_json(request):
+                return JSONResponse({"status": "refused", "detail": problem})
+            return _back(problem)
+    turns = _turns(request)
+    sess = _session(request)
+    turns.recover(sess)  # a turn the app died in is undone before a new one starts
+    status = turns.submit(sess, call, draft=draft, turn_id=turn_id)
+    if status == "started":
+        turns.wait(default_wait())
+    if _wants_json(request):
+        return JSONResponse({"status": status})
+    if status == "busy":
+        return _back("The coach is still working on the last turn.")
+    return RedirectResponse("/session#end", status_code=303)
 
 
 @router.get("/talk")
@@ -68,16 +152,12 @@ def talk_redirect() -> RedirectResponse:
 def session_page(request: Request) -> HTMLResponse:
     paths = paths_of(request)
     sess = _session(request)
+    _turns(request).recover(sess)
     concepts = records.list_concepts(paths)
     index = records.concept_index(concepts)
     cur = sess.state.get("current") or {}
     concept = index.get(cur.get("slug", ""))
-    problem = None
-    if getattr(request.app.state, "talk_coach", None) is None:
-        try:
-            runner.tutor_provider(paths)
-        except ProviderError as e:
-            problem = str(e)
+    problem = _preflight(request)
     statuses, config_problems = check_config(paths)
     confirmed = sorted((c for c in concepts if c.confirmed), key=lambda c: c.name.lower())
     subjects = sorted({s for c in confirmed for s in c.subjects})
@@ -96,35 +176,53 @@ def session_page(request: Request) -> HTMLResponse:
         flavors=modes.FLAVORS,
         styles=modes.STYLES,
         privacy=privacy_lines(paths),
-        keep_default=bool((settings.get("session") or {}).get("keep_audio_default", False)),
+        keep_default=bool(setting(settings, "session.keep_audio_default", False)),
+        read_questions=bool(setting(settings, "session.read_questions_aloud", False)),
+        read_feedback=bool(setting(settings, "session.read_feedback_aloud", False)),
         preset=request.query_params.get("mode", ""),
         preset_slug=request.query_params.get("slug", ""),
     )
 
 
-def _start(request: Request, fn, *args, **kwargs) -> RedirectResponse:
-    try:
-        fn(*args, **kwargs)
-    except (ProviderError, runner.RunnerError, modes.ChallengeError) as e:
-        return _back(str(e))
-    return RedirectResponse("/session", status_code=303)
+@router.get("/session/chat", response_class=HTMLResponse)
+def session_chat(request: Request) -> HTMLResponse:
+    """The conversation alone, for the page to swap in while a turn runs."""
+    return render(request, "_chat.html", state=_session(request).state)
+
+
+@router.get("/api/session/status")
+def session_status(request: Request) -> JSONResponse:
+    state = _session(request).state
+    busy = state.get("busy") if isinstance(state.get("busy"), dict) else None
+    return JSONResponse(
+        {
+            "busy": bool(busy) and _turns(request).busy(),
+            "stale": bool(busy) and not _turns(request).busy(),
+            "what": (busy or {}).get("what"),
+            "since": (busy or {}).get("since"),
+            "lines": len(state.get("chat") or []),
+            "step": state.get("step", "idle"),
+        }
+    )
 
 
 @router.post("/session/start")
-def start(request: Request, minutes: str = Form(""), one: str = Form("")) -> RedirectResponse:
-    sess = _session(request)
-    return _start(request, sess.start, minutes=float(minutes) if minutes else None, one=one == "1")
+def start(request: Request, minutes: str = Form(""), one: str = Form(""), turn_id: str = Form("")):
+    cap = float(minutes) if minutes else None
+    return _submit(
+        request, lambda s: s.start(minutes=cap, one=one == "1"), turn_id=turn_id, check=True
+    )
 
 
 @router.post("/session/learn")
-def learn(request: Request, slug: str = Form(...)) -> RedirectResponse:
-    return _start(request, _session(request).start_learn, slug.strip())
+def learn(request: Request, slug: str = Form(...), turn_id: str = Form("")):
+    return _submit(request, lambda s: s.start_learn(slug.strip()), turn_id=turn_id, check=True)
 
 
 @router.post("/session/quiz")
-def quiz(request: Request, slugs: str = Form(...), label: str = Form("")) -> RedirectResponse:
+def quiz(request: Request, slugs: str = Form(...), label: str = Form(""), turn_id: str = Form("")):
     chosen = [s for s in (x.strip() for x in slugs.split(",")) if s]
-    return _start(request, _session(request).start_quiz, chosen, label)
+    return _submit(request, lambda s: s.start_quiz(chosen, label), turn_id=turn_id, check=True)
 
 
 @router.post("/session/assess")
@@ -133,8 +231,12 @@ def assess(
     subject: str = Form(...),
     style: str = Form("understanding"),
     limit: int = Form(6),
-) -> RedirectResponse:
-    return _start(request, _session(request).start_assess, subject, style, max(1, min(limit, 20)))
+    turn_id: str = Form(""),
+):
+    count = max(1, min(limit, 20))
+    return _submit(
+        request, lambda s: s.start_assess(subject, style, count), turn_id=turn_id, check=True
+    )
 
 
 @router.post("/session/challenge")
@@ -143,16 +245,20 @@ async def challenge(
     flavor: str = Form(...),
     text: str = Form(""),
     topic: str = Form(""),
+    turn_id: str = Form(""),
     files: list[UploadFile] = File(default=[]),  # noqa: B008
-) -> RedirectResponse:
+):
     pieces = []
     for f in files or []:
         if f.filename:
             data = await f.read()
             if data:
                 pieces.append((f.filename, data))
-    return _start(
-        request, _session(request).start_challenge, flavor, text=text, files=pieces, topic=topic
+    return _submit(
+        request,
+        lambda s: s.start_challenge(flavor, text=text, files=pieces, topic=topic),
+        turn_id=turn_id,
+        check=True,
     )
 
 
@@ -163,24 +269,26 @@ def act(
     text: str = Form(""),
     words: str = Form(""),
     audio: str = Form(""),
-) -> RedirectResponse:
-    sess = _session(request)
+    turn_id: str = Form(""),
+):
     timings = None
     if words:
         try:
             timings = json.loads(words)
         except json.JSONDecodeError:
             timings = None
-    try:
-        sess.act(action, text, timings, audio=audio or None)
-    except (ProviderError, runner.RunnerError) as e:
-        sess.say("coach", f"The coach model could not be reached: {e}", "error")
-        sess.save()
-    return RedirectResponse("/session#end", status_code=303)
+    return _submit(
+        request,
+        lambda s: s.act(action, text, timings, audio=audio or None),
+        draft=text if action == "say" else "",
+        turn_id=turn_id,
+    )
 
 
 @router.post("/session/reset")
 def reset(request: Request) -> RedirectResponse:
+    if _turns(request).busy():
+        return _back("The coach is still working; wait for the turn to end, then clear.")
     sess = _session(request)
     if sess.file.exists():
         sess.file.unlink()
@@ -189,16 +297,15 @@ def reset(request: Request) -> RedirectResponse:
 
 # the old Talk form posts keep working
 @router.post("/talk/start")
-def talk_start(request: Request, minutes: str = Form(""), one: str = Form("")) -> RedirectResponse:
-    return start(request, minutes, one)
+def talk_start(request: Request, minutes: str = Form(""), one: str = Form("")):
+    return start(request, minutes, one, "")
 
 
 @router.post("/talk/act")
 def talk_act(
     request: Request, action: str = Form("say"), text: str = Form(""), words: str = Form("")
-) -> RedirectResponse:
-    act(request, action, text, words, "")
-    return RedirectResponse("/session", status_code=303)
+):
+    return act(request, action, text, words, "", "")
 
 
 @router.post("/talk/reset")

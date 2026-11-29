@@ -5,4 +5,4 @@ grader model only and never the tutor's. The schedule, the axis scores and the s
 are computed here, never by the agent.
 """
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"

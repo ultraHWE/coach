@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -25,6 +26,9 @@ from .config import load_models
 from .paths import Paths
 
 TIMEOUT_SECONDS = 120.0
+RETRIES = 5  # tries per model call when the connection drops or the server answers 5xx
+RETRY_WAIT = 0.6  # seconds, times the attempt number
+_sleep = time.sleep  # patched in tests
 OLLAMA_CONTEXT = 8192  # Ollama serves 4096 tokens by default and cuts longer prompts silently
 CHARS_PER_TOKEN = 3.2  # conservative, for English and JSON: refuse a prompt that will not fit
 ANTHROPIC_VERSION = "2023-06-01"
@@ -100,15 +104,34 @@ class Provider:
             raise ProviderError(f"{self.label}: {e}") from e
 
     def _post(self, url: str, headers: dict, body: dict) -> dict:
-        try:
-            reply = httpx.post(url, headers=headers, json=body, timeout=self.timeout)
-        except httpx.ConnectError as e:
-            raise ProviderError(
-                f"{self.label}: cannot connect to {url.split('?')[0]} ({e}). "
-                "Is the endpoint running, and is this PC online?"
-            ) from e
-        except httpx.TimeoutException as e:
-            raise ProviderError(f"{self.label}: no answer within {self.timeout:.0f}s ({e})") from e
+        """One model call. A dropped connection or a server-side 5xx is retried (a model call has
+        no side effect, and a local runtime's internal hiccup clears on the next try); a timeout,
+        a refused key or a bad model id is not."""
+        where = url.split("?")[0]
+        for attempt in range(1, RETRIES + 1):
+            try:
+                reply = httpx.post(url, headers=headers, json=body, timeout=self.timeout)
+            except httpx.TimeoutException as e:
+                raise ProviderError(
+                    f"{self.label}: no answer within {self.timeout:.0f}s ({e})"
+                ) from e
+            except httpx.TransportError as e:  # refused, reset, protocol error
+                if attempt < RETRIES:
+                    _sleep(RETRY_WAIT * attempt)
+                    continue
+                kind = (
+                    "cannot connect to"
+                    if isinstance(e, httpx.ConnectError)
+                    else "lost the connection to"
+                )
+                raise ProviderError(
+                    f"{self.label}: {kind} {where} after {RETRIES} tries ({e}). "
+                    "Is the endpoint running, and is this PC online?"
+                ) from e
+            if reply.status_code >= 500 and attempt < RETRIES:
+                _sleep(RETRY_WAIT * attempt)
+                continue
+            break
         if reply.status_code >= 400:
             hint = ""
             if reply.status_code in (401, 403):

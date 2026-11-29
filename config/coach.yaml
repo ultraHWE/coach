@@ -13,6 +13,7 @@ session:
   read_questions_aloud: false # and each question and probe
   speech_rate: 175            # words per minute for coach say
   keep_audio_default: false   # per-session opt-in for replay
+  feedback: auto              # auto: written by a remote tutor, built from the grader's marks by code on a small local one | model | marks
 
 scheduler:
   desired_retention: 0.87     # FSRS target; floor 0.70; set via `coach schedule simulate`
@@ -41,6 +42,7 @@ targets:                             # per subject: the share of its concepts to
   # osi-model: 0.9
 
 queue:
+  focus_subjects: []                   # new concepts come only from these subjects (empty: all); goal routes always count
   minutes_per_item:                    # how long each item takes in a session; the queue and the simulator use these
     concept: 5
     link: 3
@@ -50,6 +52,7 @@ queue:
 grading:
   rubric_version: 1
   consensus_min_agreement: 0.67        # fraction of grader samples that must agree per criterion, else low-confidence
+  evidence: auto                       # how the grader points at your words: auto (numbered sentences for a local Ollama grader, quotes for any other) | quotes | labels
   confidence_calibration_counts: cold_only
 
 app:

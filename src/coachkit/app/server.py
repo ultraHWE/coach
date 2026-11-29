@@ -86,6 +86,9 @@ def run_app(
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
 
     server.run()
+    jobs = getattr(app.state, "jobs", None)
+    if jobs is not None:
+        jobs.shutdown()
     log.info("%s stopped.", APP_NAME)
     return 0
 

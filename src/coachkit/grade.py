@@ -3,7 +3,8 @@
 Sends the learner's transcript, the concept's fixed criteria and coach/grader.md to the grader
 model N times, keeps every raw sample, builds the consensus marks, and enforces the rules the
 model might break: a present or partial mark must quote the transcript verbatim (else it becomes
-absent), a source-limited criterion gets at most partial, every criterion gets a mark. When the
+absent), a source-limited criterion gets at most partial, every criterion gets a mark. A small
+local grader cites numbered learner sentences instead of copying them (evidence by label). When the
 samples disagree the grade is flagged low-confidence. The attempt file is written only when the
 whole run succeeded; any failure leaves it untouched and is reported in one line.
 """
@@ -131,8 +132,106 @@ def quote_is_verbatim(quote: str | None, learner_text: str) -> bool:
     return _norm(quote) in _norm(learner_text)
 
 
-def normalise_sample(sample: dict, criteria: list[dict], learner_text: str) -> dict:
-    """Apply the rules the model might break. Returns a cleaned copy with a list of corrections."""
+# --- evidence by label --------------------------------------------------------------------------
+# A small local grader copies the criterion into `quote` instead of the learner's words (measured:
+# qwen2.5:7b did it for four marks of five), and the quote rule then withdraws marks the answer
+# earned. So for such a grader each learner sentence is numbered, the grader cites a number, and
+# code turns the number back into the sentence. The rule stays whole: every kept mark still shows
+# the learner's own words, and a citation that names no sentence is still withdrawn.
+
+_SENT_END = re.compile(r"(?<=[.!?])\s+")
+_CLAUSE_END = re.compile(r"(?<=[,;:])\s+")
+_ONLY_LABELS = re.compile(r"^(?:[\s\[\](),;&]|and\b)*(?:L\d+(?:[\s\[\](),;&]|and\b)*)+$", re.I)
+_LEAD_LABEL = re.compile(r"^\s*(?:\[L(\d+)\]|L(\d+)\s*[:–-]\s)", re.I)
+MAX_WORDS = 40  # a labelled piece longer than this (speech without full stops) is cut smaller
+CHUNK_WORDS = 25
+
+LABEL_RULE = (
+    "\nEvidence by label: every sentence the learner said is labelled [L1], [L2], and so on. "
+    "For each present or partial mark, put in `quote` the label of the one learner sentence that "
+    'best shows the point, for example "quote": "L4". Do the same in must_not_hits. Never put '
+    "criterion text in `quote`: only a label of a learner sentence. If no learner sentence shows "
+    "the point, the mark is absent and the quote is null."
+)
+
+
+def split_sentences(text: str) -> list[str]:
+    """The learner's text in citable pieces: sentences, and a sentence over MAX_WORDS cut at its
+    commas, then every CHUNK_WORDS words. Every piece is a run of the learner's own words."""
+    out: list[str] = []
+    for sentence in _SENT_END.split(text.strip()):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        if len(sentence.split()) <= MAX_WORDS:
+            out.append(sentence)
+            continue
+        run: list[str] = []
+        for clause in _CLAUSE_END.split(sentence):
+            words = clause.split()
+            if run and len(run) + len(words) > MAX_WORDS:
+                out.append(" ".join(run))
+                run = []
+            run += words
+            while len(run) > MAX_WORDS:
+                out.append(" ".join(run[:CHUNK_WORDS]))
+                run = run[CHUNK_WORDS:]
+        if run:
+            out.append(" ".join(run))
+    return out
+
+
+def label_transcript(turns: list[dict]) -> tuple[list[dict], list[str]]:
+    """The transcript with every learner sentence labelled, and the sentences in label order."""
+    sentences: list[str] = []
+    out = []
+    for t in turns:
+        if t.get("role") != "answer":
+            out.append(t)
+            continue
+        parts = []
+        for piece in split_sentences(str(t.get("text") or "")):
+            sentences.append(piece)
+            parts.append(f"[L{len(sentences)}] {piece}")
+        out.append({**t, "text": " ".join(parts)})
+    return out, sentences
+
+
+def resolve_quote(quote, sentences: list[str] | None, learner_text: str):
+    """What the grader put in `quote`, with a cited label turned into the sentence it names.
+    Words that are already the learner's stay as they are (a learner can say "L2 switch"); a label
+    that names no sentence is returned unchanged, so the verbatim check withdraws the mark."""
+    if not sentences or not isinstance(quote, str) or not quote.strip():
+        return quote
+    if _ONLY_LABELS.match(quote):
+        for n in re.findall(r"L(\d+)", quote, re.I):
+            if 1 <= int(n) <= len(sentences):
+                return sentences[int(n) - 1]
+        return quote
+    if quote_is_verbatim(quote, learner_text):
+        return quote
+    lead = _LEAD_LABEL.match(quote)
+    if lead:
+        n = int(lead.group(1) or lead.group(2))
+        if 1 <= n <= len(sentences):
+            return sentences[n - 1]
+    return quote
+
+
+def evidence_mode(cfg: dict, provider) -> str:
+    """`grading.evidence`: `labels` or `quotes`, or `auto` (labels for a local Ollama grader, which
+    is the kind that miscopies; quotes for every other)."""
+    mode = str(setting(cfg, "grading.evidence", "auto"))
+    if mode in ("labels", "quotes"):
+        return mode
+    return "labels" if getattr(provider, "type", "") == "ollama" else "quotes"
+
+
+def normalise_sample(
+    sample: dict, criteria: list[dict], learner_text: str, sentences: list[str] | None = None
+) -> dict:
+    """Apply the rules the model might break. Returns a cleaned copy with a list of corrections.
+    `sentences` (evidence by label) lets a cited label stand for the learner sentence it names."""
     corrections: list[str] = []
     by_id = {str(c.get("id")): c for c in criteria}
     content_ids = [i for i, c in by_id.items() if not c.get("must_not")]
@@ -149,7 +248,7 @@ def normalise_sample(sample: dict, criteria: list[dict], learner_text: str) -> d
         if mark not in MARK_ORDER:
             corrections.append(f"{cid}: unknown mark '{mark}'; absent")
             mark = "absent"
-        quote = m.get("quote")
+        quote = resolve_quote(m.get("quote"), sentences, learner_text)
         if mark != "absent" and not quote_is_verbatim(quote, learner_text):
             corrections.append(f"{cid}: quote not verbatim in the transcript; {mark} -> absent")
             mark, quote = "absent", None
@@ -177,8 +276,9 @@ def normalise_sample(sample: dict, criteria: list[dict], learner_text: str) -> d
             or not by_id[str(h.get("id"))].get("must_not")
         ):
             continue
-        if quote_is_verbatim(h.get("quote"), learner_text):
-            hits.append({"id": str(h["id"]), "quote": h["quote"], "note": str(h.get("note") or "")})
+        said = resolve_quote(h.get("quote"), sentences, learner_text)
+        if quote_is_verbatim(said, learner_text):
+            hits.append({"id": str(h["id"]), "quote": said, "note": str(h.get("note") or "")})
         else:
             corrections.append(f"{h.get('id')}: must_not hit without a verbatim quote; dropped")
     gaps = []
@@ -281,9 +381,11 @@ def grade_attempt(
     *,
     second: bool = False,
     provider: Provider | None = None,
+    progress=None,
 ) -> dict:
     """Fill `attempt['grading']` (or `attempt['second_attempt']['grading']`). Raises GradeError or
-    ProviderError without touching the attempt on any failure."""
+    ProviderError without touching the attempt on any failure. `progress(i, n)` is called before
+    sample i of n, so a long local grade can show where it is."""
     cfg = load_coach(paths)
     block = attempt.get("second_attempt") if second else attempt
     if second and (not isinstance(block, dict) or not block.get("transcript")):
@@ -300,9 +402,13 @@ def grade_attempt(
     temperature = float(setting(_models_role(paths), "temperature", 0.2) or 0.0)
     system = (paths.coach_dir / "grader.md").read_text(encoding="utf-8")
     request = build_input({**attempt, "transcript": block["transcript"]}, concept, criteria, paths)
+    sentences: list[str] = []
+    if evidence_mode(cfg, provider) == "labels":
+        request["transcript"], sentences = label_transcript(request["transcript"])
     user = (
         "Grade this attempt. Input:\n"
         + json.dumps(request, ensure_ascii=False, indent=1)
+        + (LABEL_RULE if sentences else "")
         + "\nReturn only the JSON object."
     )
     text = learner_text(block)
@@ -310,6 +416,8 @@ def grade_attempt(
     raw_samples: list[dict] = []
     cleaned: list[dict] = []
     for i in range(samples_wanted):
+        if progress is not None:
+            progress(i + 1, samples_wanted)
         reply = provider.complete(system, user, temperature)
         try:
             parsed = extract_json(reply)
@@ -322,7 +430,7 @@ def grade_attempt(
             parsed = extract_json(reply)  # raises GradeError if it fails again
         if "error" in parsed and "marks" not in parsed:
             raise GradeError(f"grader sample {i + 1} returned an error: {parsed['error']}")
-        norm = normalise_sample(parsed, criteria, text)
+        norm = normalise_sample(parsed, criteria, text, sentences)
         raw_samples.append(
             {
                 "sample": i + 1,
@@ -330,6 +438,7 @@ def grade_attempt(
                 "temperature": temperature,
                 "raw": reply,
                 "corrections": norm["corrections"],
+                **({"evidence": "labels"} if sentences else {}),
             }
         )
         cleaned.append(norm)
@@ -354,6 +463,21 @@ def grade_attempt(
     return block["grading"]
 
 
+def withdrawn_marks(grading: dict | None) -> list[str]:
+    """Criteria the grader marked present or partial without quoting the learner's own words in
+    at least one sample, and that ended absent: the quote rule withdrew the mark, so the grade may
+    be lower than the answer deserves. Small local graders do this (they quote the criterion)."""
+    grading = grading or {}
+    absent = {m.get("id") for m in grading.get("marks") or [] if m.get("mark") == "absent"}
+    hit: list[str] = []
+    for s in grading.get("samples") or []:
+        for line in s.get("corrections") or []:
+            cid, _, rest = str(line).partition(":")
+            if "quote not verbatim" in rest and cid in absent and cid not in hit:
+                hit.append(cid)
+    return sorted(hit)
+
+
 def _models_role(paths: Paths) -> dict:
     from .config import load_models
 
@@ -370,4 +494,9 @@ __all__ = [
     "extract_json",
     "normalise_sample",
     "consensus",
+    "withdrawn_marks",
+    "label_transcript",
+    "resolve_quote",
+    "split_sentences",
+    "evidence_mode",
 ]

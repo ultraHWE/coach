@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -12,6 +13,10 @@ import yaml
 from coachkit.paths import Paths
 
 REAL_ROOT = Path(__file__).resolve().parents[1]
+
+# Session turns run in the background in the app; in tests the request waits for the turn to end,
+# so the next line of a test sees its result.
+os.environ["COACH_TURN_WAIT"] = "60"
 
 
 @pytest.fixture

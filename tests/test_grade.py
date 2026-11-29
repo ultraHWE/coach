@@ -1,13 +1,17 @@
-"""The grader adapter: JSON extraction, the quote rule, source-limited caps, consensus, and the
-end-to-end run with the offline provider."""
+"""The grader adapter: JSON extraction, the quote rule, source-limited caps, consensus, evidence
+by label for a small local grader, and the end-to-end run with the offline provider."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
+import yaml
 from conftest import attempt_for, set_offline_grader, write_concept
 
-from coachkit import records
+from coachkit import grade, records
 from coachkit.grade import GradeError, consensus, extract_json, grade_attempt, normalise_sample
+from coachkit.providers import Provider
 
 CRITERIA = [
     {
@@ -167,3 +171,156 @@ def test_grade_errors_leave_the_attempt_alone(workspace):
     attempt = attempt_for("network-layer", "x", criteria_ids=["c1"])
     with pytest.raises(GradeError):
         grade_attempt(workspace, attempt, concept, second=True)
+
+
+# --- evidence by label ----------------------------------------------------------------------------
+
+SPOKEN = (
+    "The network layer carries packets between end systems across subnetworks. "
+    "Routers forward hop by hop using addresses. An L2 switch only sees frames."
+)
+
+
+def test_learner_sentences_are_labelled_and_a_cited_label_becomes_the_sentence():
+    turns = [
+        {"role": "answer", "text": SPOKEN},
+        {"role": "probe", "text": "What decides the next hop?"},
+        {"role": "answer", "text": "The destination address does."},
+    ]
+    labelled, sentences = grade.label_transcript(turns)
+    assert len(sentences) == 4 and sentences[3] == "The destination address does."
+    assert (
+        labelled[0]["text"].startswith("[L1] The network layer")
+        and "[L3] An L2" in labelled[0]["text"]
+    )
+    assert labelled[1] == turns[1] and labelled[2]["text"] == "[L4] The destination address does."
+    learner = SPOKEN + "\nThe destination address does."
+    for cited in (
+        "L2",
+        "[L2]",
+        "l2",
+        "[L2], [L4]",
+        "L2 and L4",
+        "[L2] Routers forward packets",
+        "L2: routers do it",
+    ):
+        assert grade.resolve_quote(cited, sentences, learner) == sentences[1], cited
+    # the learner's own words stay as they are, even when they look like a label
+    assert grade.resolve_quote("An L2 switch only sees frames", sentences, learner).startswith(
+        "An L2"
+    )
+    # a label that names no sentence, a paraphrase, and criterion text are left to fail the check
+    for bad in ("L9", "[L0]", "L3 routing is done by routers", CRITERIA[0]["text"]):
+        assert grade.resolve_quote(bad, sentences, learner) == bad
+        assert not grade.quote_is_verbatim(grade.resolve_quote(bad, sentences, learner), learner)
+    # without labels nothing is resolved
+    assert grade.resolve_quote("L2", None, learner) == "L2"
+
+
+def test_a_long_unpunctuated_answer_is_cut_into_citable_pieces_of_the_learners_words():
+    spoken = " ".join(f"word{i}," if i % 9 == 0 else f"word{i}" for i in range(1, 131))
+    pieces = grade.split_sentences(spoken)
+    assert len(pieces) > 2 and all(len(p.split()) <= grade.MAX_WORDS for p in pieces)
+    assert " ".join(pieces) == spoken and all(grade.quote_is_verbatim(p, spoken) for p in pieces)
+    assert grade.split_sentences("  ") == [] and grade.split_sentences("One. Two? Three!") == [
+        "One.",
+        "Two?",
+        "Three!",
+    ]
+
+
+def test_normalise_with_labels_keeps_the_quote_rule():
+    _, sentences = grade.label_transcript([{"role": "answer", "text": LEARNER}])
+    sample = {
+        "marks": [
+            {"id": "c1", "mark": "present", "quote": "L1", "note": "ok"},
+            {"id": "c2", "mark": "present", "quote": "L7", "note": "names no sentence"},
+        ],
+        "must_not_hits": [{"id": "m1", "quote": CRITERIA[2]["text"], "note": "criterion text"}],
+        "grader_confidence": "high",
+    }
+    out = normalise_sample(sample, CRITERIA, LEARNER, sentences)
+    marks = {m["id"]: m for m in out["marks"]}
+    assert marks["c1"]["mark"] == "present" and marks["c1"]["quote"] == sentences[0]
+    assert marks["c2"]["mark"] == "absent" and marks["c2"]["quote"] is None
+    assert out["must_not_hits"] == [] and any(
+        "c2: quote not verbatim" in c for c in out["corrections"]
+    )
+    hit = normalise_sample(
+        {"marks": [], "must_not_hits": [{"id": "m1", "quote": "[L2]"}]},
+        CRITERIA,
+        LEARNER,
+        sentences,
+    )
+    assert hit["must_not_hits"][0]["quote"] == sentences[1]
+
+
+class Citing(Provider):
+    """A grader that cites labels when it is shown labels, and criterion text when it is not."""
+
+    def __init__(self, kind: str):
+        super().__init__("grader", "fake", kind, "citing", "other", None, None, None)
+        self.seen: list[str] = []
+
+    def complete(self, system, user, temperature=0.2):
+        self.seen.append(user)
+        labelled = "[L1]" in user
+        return json.dumps(
+            {
+                "marks": [
+                    {
+                        "id": "c1",
+                        "mark": "present",
+                        "quote": "L1" if labelled else CRITERIA[0]["text"],
+                    },
+                    {
+                        "id": "c2",
+                        "mark": "partial",
+                        "quote": "L2" if labelled else CRITERIA[1]["text"],
+                    },
+                ],
+                "must_not_hits": [],
+                "gaps": [],
+                "grader_confidence": "high",
+            }
+        )
+
+
+def test_a_local_grader_is_asked_for_labels_and_any_other_for_quotes(workspace):
+    set_offline_grader(workspace, samples=1)
+    write_concept(workspace, "network-layer", "Network layer", CRITERIA)
+    concept = records.concept_index(records.list_concepts(workspace))["network-layer"]
+
+    def run(provider):
+        attempt = attempt_for("network-layer", LEARNER, criteria_ids=["c1", "c2"])
+        return attempt, grade_attempt(workspace, attempt, concept, provider=provider)
+
+    local = Citing("ollama")
+    attempt, grading = run(local)
+    assert "Evidence by label" in local.seen[0] and "[L2] Routers forward" in local.seen[0]
+    marks = {m["id"]: m for m in grading["marks"]}
+    assert marks["c1"]["mark"] == "present" and marks["c1"]["quote"] == LEARNER.split(". ")[0] + "."
+    assert marks["c2"]["mark"] == "partial" and marks["c2"]["quote"].startswith("Routers forward")
+    assert grading["samples"][0]["evidence"] == "labels" and grade.withdrawn_marks(grading) == []
+    assert attempt["transcript"][0]["text"] == LEARNER  # the record keeps the words as said
+
+    remote = Citing("anthropic")
+    _, grading = run(remote)
+    assert "Evidence by label" not in remote.seen[0] and "[L1]" not in remote.seen[0]
+    assert "evidence" not in grading["samples"][0]
+    assert grade.withdrawn_marks(grading) == [
+        "c1",
+        "c2",
+    ]  # criterion text is not the learner's words
+
+    cfg = yaml.safe_load(workspace.config_coach.read_text(encoding="utf-8"))
+    cfg["grading"]["evidence"] = "labels"
+    workspace.config_coach.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    forced = Citing("anthropic")
+    run(forced)
+    assert "Evidence by label" in forced.seen[0]
+    cfg["grading"]["evidence"] = "quotes"
+    workspace.config_coach.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    plain = Citing("ollama")
+    run(plain)
+    assert "Evidence by label" not in plain.seen[0]

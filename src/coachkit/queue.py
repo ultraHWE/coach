@@ -31,6 +31,25 @@ def _minutes(cfg: dict, kind: str) -> float:
     return float(table.get(kind, DEFAULT_MINUTES.get(kind, 5)))
 
 
+def goal_routes(paths: Paths) -> dict[str, tuple[int, str]]:
+    """{concept slug: (position, goal title)} for every concept on the route to a goal
+    (goals.yaml), prerequisites first, the first goal first. Empty when there are no goals."""
+    from . import learnmap
+
+    out: dict[str, tuple[int, str]] = {}
+    try:
+        goals = learnmap.load_goals(paths)
+        position = 0
+        for goal in goals:
+            for slug in learnmap.chain(paths, goal.get("targets") or []):
+                if slug not in out:
+                    out[slug] = (position, str(goal.get("title") or goal.get("slug")))
+                    position += 1
+    except Exception:  # noqa: BLE001 - a broken goals file never blocks the queue
+        return {}
+    return out
+
+
 def _dependents(links: list[dict]) -> dict[str, int]:
     out: dict[str, int] = defaultdict(int)
     for lk in links:
@@ -204,9 +223,13 @@ def build_queue(
             if lk.get("confirmed") and lk.get("type") == "requires":
                 requires_of[str(lk.get("from"))].append(str(lk.get("to")))
         candidates = []
+        on_route = goal_routes(paths)
+        focus = {str(s) for s in setting(cfg, "queue.focus_subjects", []) or []}
         for c in concepts:
             if not c.confirmed or c.state != "unseen" or (c.slug, "concept") in scheduled:
                 continue
+            if focus and c.slug not in on_route and not focus & set(c.subjects):
+                continue  # outside the subjects the user is focusing on
             pres = requires_of.get(c.slug, [])
             weak = [
                 p for p in pres if p in index and index[p].state not in ("demonstrated", "retained")
@@ -236,7 +259,15 @@ def build_queue(
                         }
                     )
             candidates.append((len(pres) - len(weak), dependents.get(c.slug, 0), c, gate))
-        candidates.sort(key=lambda x: (-x[0], -x[1], x[2].name.lower()))
+        # a concept on the way to a goal comes first, in route order; then the frontier
+        candidates.sort(
+            key=lambda x: (
+                on_route.get(x[2].slug, (10**6, ""))[0],
+                -x[0],
+                -x[1],
+                x[2].name.lower(),
+            )
+        )
         for _, _, c, gate in candidates:
             minutes_needed = _minutes(cfg, "new_concept") + sum(
                 _minutes(cfg, "concept") for _ in gate
@@ -251,7 +282,11 @@ def build_queue(
                     "minutes": minutes_needed,
                     "new": True,
                     "gate": gate,
-                    "reason": "new concept from the learning frontier"
+                    "reason": (
+                        f"new concept on the route to your goal: {on_route[c.slug][1]}"
+                        if c.slug in on_route
+                        else "new concept from the learning frontier"
+                    )
                     + (f"; gate: {', '.join(g['slug'] for g in gate)}" if gate else ""),
                 }
             )

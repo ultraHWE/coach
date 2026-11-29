@@ -10,7 +10,9 @@ gives it these signals:
 3. Quit ends it now.
 
 On start the deadline is `startup_grace` seconds ahead so the browser has time to open. When the
-deadline passes, the server stops and the process exits.
+deadline passes, the server stops and the process exits, unless work is in flight: a session turn
+being graded or a research job. Closing the tab never cuts that off; the app stops when it ends.
+Quit stops it regardless.
 """
 
 from __future__ import annotations
@@ -38,6 +40,20 @@ class Lifetime:
         self._lock = threading.Lock()
         self._deadline = clock() + startup_grace
         self._quit_requested = False
+        self._busy_checks: list[Callable[[], bool]] = []
+
+    def add_busy_check(self, check: Callable[[], bool]) -> None:
+        """`check()` is true while something must finish before the app may stop by itself."""
+        self._busy_checks.append(check)
+
+    def busy(self) -> bool:
+        for check in self._busy_checks:
+            try:
+                if check():
+                    return True
+            except Exception:  # noqa: BLE001 - a broken check never keeps the app alive
+                continue
+        return False
 
     def heartbeat(self) -> None:
         with self._lock:
@@ -63,4 +79,8 @@ class Lifetime:
 
     def expired(self) -> bool:
         with self._lock:
-            return self._quit_requested or self._deadline <= self._clock()
+            if self._quit_requested:
+                return True
+            if self._deadline > self._clock():
+                return False
+        return not self.busy()

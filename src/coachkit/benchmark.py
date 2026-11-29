@@ -22,7 +22,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import records
-from .grade import INLINE_MODES, GradeError, grade_attempt
+from .config import load_coach
+from .grade import (
+    INLINE_MODES,
+    GradeError,
+    evidence_mode,
+    grade_attempt,
+    quote_is_verbatim,
+)
 from .paths import Paths
 from .providers import Provider, ProviderError, build_provider
 from .records import Concept
@@ -110,11 +117,9 @@ def run_trap(paths: Paths, file: Path, provider: Provider) -> TrapResult:
         if cid not in confident:
             problems.append(f"{cid}: not flagged confident_wrong")
     if expected.get("no_quotes_invented"):
-        learner = "\n".join(
-            t["text"] for t in attempt["transcript"] if t.get("role") == "answer"
-        ).lower()
+        learner = "\n".join(t["text"] for t in attempt["transcript"] if t.get("role") == "answer")
         for m in grading["marks"]:
-            if m.get("quote") and m["quote"].lower() not in learner:
+            if m.get("quote") and not quote_is_verbatim(m["quote"], learner):
                 problems.append(f"{m['id']}: invented quote")
     return TrapResult(name=name, passed=not problems, problems=problems, marks=got)
 
@@ -211,6 +216,7 @@ def run(
     result = {
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "grader": provider.label,
+        "evidence": evidence_mode(load_coach(paths), provider),
         "traps": {
             "total": len(traps),
             "passed": sum(1 for t in traps if t.passed),
@@ -266,6 +272,7 @@ def history(paths: Paths) -> list[dict]:
                 "file": f.name,
                 "date": str(data.get("date", ""))[:16].replace("T", " "),
                 "grader": data.get("grader"),
+                "evidence": data.get("evidence") or "quotes",
                 "traps": f"{traps.get('passed')}/{traps.get('total')}",
                 "transcripts": tr.get("total", 0),
                 "agreement_rate": tr.get("agreement_rate"),
@@ -276,7 +283,7 @@ def history(paths: Paths) -> list[dict]:
 
 
 def summary_lines(result: dict) -> list[str]:
-    lines = [f"grader {result['grader']}"]
+    lines = [f"grader {result['grader']} (evidence: {result.get('evidence', 'quotes')})"]
     t = result["traps"]
     lines.append(f"traps: {t['passed']} of {t['total']} passed")
     for case in t["cases"]:

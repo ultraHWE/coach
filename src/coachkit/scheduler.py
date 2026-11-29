@@ -65,6 +65,10 @@ def load_schedule(paths: Paths, cfg: dict | None = None) -> dict:
         if not isinstance(data, dict):
             raise ScheduleError("schedule.json is not a JSON object")
         data.setdefault("items", [])
+        data.setdefault("version", 1)
+        data.setdefault(  # a hand-made or older file without it is healed, not refused on save
+            "desired_retention", float(setting(cfg, "scheduler.desired_retention", 0.87))
+        )
         return data
     return {
         "version": 1,

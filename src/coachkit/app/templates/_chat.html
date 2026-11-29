@@ -1,0 +1,4 @@
+{% import "_icons.html" as ui %}
+{% for m in state.chat %}
+<div class="turn turn-{{ 'answer' if m.who == 'you' else ('probe' if m.kind == 'probe' else 'coach') }} kind-{{ m.kind }}" data-kind="{{ m.kind }}" data-who="{{ m.who }}"><span class="who">{{ "You" if m.who == "you" else "Coach" }}{% if m.kind %} · {{ m.kind | replace("_", " ") }}{% endif %}</span>{% if m.kind == "case" %}<pre class="case">{{ m.text }}</pre>{% else %}<p class="speakable">{{ m.text }}</p>{% endif %}{% if m.who != "you" and m.kind in ("question", "probe", "feedback", "explanation") %}<button type="button" class="speak quiet" title="read aloud">{{ ui.icon("play") }}</button>{% endif %}</div>
+{% endfor %}

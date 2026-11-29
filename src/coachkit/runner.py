@@ -21,15 +21,17 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
 
-from . import attemptfile, excerpts, metrics, modes, queue, records, scheduler
+from . import attemptfile, excerpts, marksfeedback, metrics, modes, queue, records, scheduler
 from .calibration import stamp
 from .config import load_coach, setting
-from .grade import GradeError, extract_json, grade_attempt
+from .grade import GradeError, attempt_criteria, extract_json, grade_attempt, withdrawn_marks
 from .paths import Paths
 from .providers import Provider, ProviderError, build_provider
 from .score import ScoreError, score_attempt
@@ -437,6 +439,7 @@ class Session:
         self.cfg = load_coach(paths)
         self._coach = coach
         self._grader = grader
+        self.on_checkpoint = None  # set by the app's turn worker: called with the state
         self.state = self._load()
 
     @property
@@ -450,9 +453,28 @@ class Session:
         return {"step": "idle", "chat": [], "items": [], "done": [], "notes": []}
 
     def save(self) -> None:
+        """Write the state through a temporary file, so a page reading it mid-turn sees the old
+        state or the new one, never half of one."""
         self.paths.inbox.mkdir(exist_ok=True)
         text = json.dumps(self.state, indent=2, ensure_ascii=False) + "\n"
+        tmp = self.file.with_suffix(f".{threading.get_ident()}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        for attempt in range(40):  # Windows refuses the swap while a reader has the file open
+            try:
+                tmp.replace(self.file)
+                return
+            except PermissionError:
+                time.sleep(0.02 * (attempt + 1))
+        tmp.unlink(missing_ok=True)
         self.file.write_text(text, encoding="utf-8")
+
+    def note(self, what: str) -> None:
+        """Say what the turn is doing right now (shown beside the elapsed time while it runs).
+        Only a live turn, one the app runs in the background, has a `busy` marker to update."""
+        busy = self.state.get("busy")
+        if isinstance(busy, dict):
+            busy["what"] = what
+            self.save()
 
     @property
     def coach(self) -> Coach:
@@ -464,9 +486,13 @@ class Session:
         self.state["chat"].append(
             {"who": who, "text": text, "kind": kind, "at": _now().isoformat()}
         )
+        if isinstance(self.state.get("busy"), dict):
+            self.save()  # a live turn: the page shows each line as it is said
 
     def _fresh(self, mode: str, items: list[dict], **extra) -> None:
+        busy = self.state.get("busy")
         self.state = {
+            **({"busy": busy} if isinstance(busy, dict) else {}),
             "mode": mode,
             "step": "pick",
             "started": _now().isoformat(),
@@ -478,6 +504,57 @@ class Session:
             "recovery": extra.pop("recovery", None),
             **extra,
         }
+
+    def checkpoint(self) -> None:
+        """Everything up to here is on record (the attempt, the schedule). If what follows in
+        the same turn fails, the session resumes from this point instead of being undone, so
+        nothing is graded or scheduled twice."""
+        self.save()
+        if self.on_checkpoint is not None:
+            self.on_checkpoint(self.state)
+
+    def _move_on(self, last: tuple[str, str] | None = None) -> None:
+        """The current item is recorded; go to the next one. Preparing it may need the tutor
+        model and may fail, so the step is `advance` (resumable) while that happens."""
+        if self.state.get("mode") == "assess":
+            self.state["assess"]["last"] = list(last) if last else None
+        self.state["step"] = "advance"
+        self.checkpoint()
+        self._advance()
+
+    def _advance(self) -> None:
+        if self.state.get("mode") == "assess":
+            last = self.state["assess"].get("last")
+            self._next_assess((last[0], last[1]) if last else None)
+        else:
+            self._next_item()
+
+    def _feedback(self, concept: records.Concept | None, attempt: dict, second: bool = False):
+        """Feedback for a graded block. `session.feedback`: `model` has the tutor write it from
+        the grader's marks; `marks` builds it from the marks by code; `auto` (the default) uses
+        the model unless the tutor is a small local one, which is slow at it and, measured, puts
+        words in the learner's mouth. A model that fails always falls back to the marks."""
+        block = attempt.get("second_attempt") if second else attempt
+        criteria = attempt_criteria(attempt, concept)
+        mode = str(setting(self.cfg, "session.feedback", "auto"))
+        if mode == "model" or (mode == "auto" and not self.coach.compact):
+            try:
+                self.note(
+                    "The tutor is comparing your second attempt with the first"
+                    if second
+                    else "The tutor is writing feedback from the grader's marks"
+                )
+                written = self.coach.feedback(concept, attempt, second)
+                if written.get("top"):
+                    return written
+            except (ProviderError, GradeError) as e:
+                self.say(
+                    "coach",
+                    f"The tutor could not write the feedback ({e}); this is the grader's marks "
+                    "as they stand.",
+                    "note",
+                )
+        return marksfeedback.build(criteria, block, second)
 
     # --- starting each mode
 
@@ -601,6 +678,7 @@ class Session:
         if not material.strip() and not topic.strip():
             raise RunnerError(f"{fl.label}: {fl.intake}")
         known = {c.slug for c in records.list_concepts(self.paths) if c.confirmed}
+        self.note("The tutor is reading your material and working out what to ask")
         mapping = self.coach.map_challenge(
             fl, material, topic, modes.relevant_concepts(self.paths, material + " " + topic)
         )
@@ -668,6 +746,8 @@ class Session:
             self.state["current"].setdefault("audio", []).append(audio)
         if action == "stop" or low in STOP_WORDS:
             self._wrap_up()
+        elif step == "advance":
+            self._advance()
         elif step == "second" and (action == "regrade" or low in REGRADE_WORDS):
             self._regrade()
         elif answering and (action == "show" or low in SHOW_WORDS):
@@ -812,6 +892,7 @@ class Session:
             if hit is not None and hit.state in ("demonstrated", "retained"):
                 anchors.append(hit)
         self.say("coach", "Noted.", "ack")
+        self.note("The tutor is writing the explanation")
         self.say(
             "coach",
             self.coach.explain(concept, anchors[0] if anchors else None, text),
@@ -856,6 +937,8 @@ class Session:
             extra["link"] = cur["link"]
         if cur["item_type"] == "misconception":
             extra["misconception_id"] = cur["key"]
+        if not (cur["item_type"] == "concept" and Coach.stored_prompt(concept, history)):
+            self.note("The tutor is writing a new question")
         q = self.coach.question(concept, history, cur["item_type"], extra)
         audience = (
             q.get("audience") if q.get("audience") in ("newcomer", "peer", "expert") else None
@@ -896,6 +979,7 @@ class Session:
         ch = cur.get("challenge")
         style = (self.state.get("assess") or {}).get("style")
         if cur["probes"] < self._max_probes():
+            self.note("The prober is reading your answer")
             p = self.coach.probe(
                 concept,
                 cur["transcript"],
@@ -905,7 +989,13 @@ class Session:
                 style=style,
             )
             probe = str(p.get("probe") or "").strip()
-            if probe and probe.lower() != "null" and not p.get("stop"):
+            asked = {
+                _WS.sub(" ", t.get("text", "")).strip().lower()
+                for t in cur["transcript"]
+                if t.get("role") == "probe"
+            }
+            repeated = _WS.sub(" ", probe).strip().lower() in asked  # a small model repeats itself
+            if probe and probe.lower() != "null" and not p.get("stop") and not repeated:
                 ack = p.get("acknowledgement")
                 shown = (f"{ack} " if ack and ack != "null" else "") + probe
                 cur["transcript"].append({"role": "probe", "text": probe})
@@ -914,6 +1004,7 @@ class Session:
                 self.state["step"] = "probe"
                 return
             if cur["probes"] == 0 and not cur.get("why_asked"):
+                self.note("The prober is choosing a follow-up")
                 why = self.coach.why_probe(concept, cur["transcript"], self._criteria())
                 cur["why_asked"] = True
                 if why:
@@ -929,6 +1020,7 @@ class Session:
         cur["assisted"] = "show_me"
         if not cur.get("transcript"):
             cur["transcript"] = [{"role": "answer", "text": "(no answer given)", "input": "typed"}]
+        self.note("The tutor is writing the key points")
         cur["transcript"].append(
             {"role": "show_me", "text": self.coach.key_points(self._concept(), self._criteria())}
         )
@@ -950,9 +1042,7 @@ class Session:
             self.state["assess"]["tested"].append(
                 {"slug": cur["slug"], "placement": "not_tested", "note": "skipped"}
             )
-            self._next_assess(None)
-        else:
-            self._next_item()
+        self._move_on()
 
     def _write_attempt(self) -> tuple[Path, dict]:
         cur = self._current()
@@ -1025,8 +1115,16 @@ class Session:
         cur["attempt"] = file.relative_to(self.paths.root).as_posix()
         return file, attempt
 
+    def _grading_progress(self, i: int, n: int) -> None:
+        self.note(
+            "The grader is marking your answer against the criteria"
+            + (f" (pass {i} of {n})" if n > 1 else "")
+        )
+
     def _grade(self, file: Path, attempt: dict, concept: records.Concept | None) -> None:
-        grade_attempt(self.paths, attempt, concept, provider=self._grader)
+        grade_attempt(
+            self.paths, attempt, concept, provider=self._grader, progress=self._grading_progress
+        )
         score_attempt(self.paths, attempt, concept)
         stamp(self.paths, attempt)
         if any(t.get("words") for t in attempt["transcript"]):
@@ -1042,9 +1140,7 @@ class Session:
         try:
             file, attempt = self._write_attempt()
             self._grade(file, attempt, concept)
-            if not assessing:
-                attempt["feedback"] = self.coach.feedback(concept, attempt)
-            attemptfile.save(self.paths, file, attempt)
+            attemptfile.save(self.paths, file, attempt)  # the grade is on disk before feedback
         except (GradeError, ScoreError, ProviderError, attemptfile.AttemptError) as e:
             kept = (
                 "The attempt was kept; re-grade it from its page."
@@ -1059,13 +1155,16 @@ class Session:
                 self.state["assess"]["tested"].append(
                     {"slug": cur["slug"], "placement": "not_tested", "note": "not graded"}
                 )
-                self._next_assess(None)
-            else:
-                self._next_item()
+            self._move_on()
             return
         if assessing:
             self._after_assess_grade(attempt)
             return
+        attempt["feedback"] = self._feedback(concept, attempt)
+        try:
+            attemptfile.save(self.paths, file, attempt)
+        except attemptfile.AttemptError as e:
+            self.say("coach", f"The feedback could not be saved with the attempt: {e}", "error")
         self._say_grade(attempt)
         for line in attempt["feedback"]["top"]:
             self.say("coach", line, "feedback")
@@ -1085,6 +1184,19 @@ class Session:
                 "coach",
                 "The grader's samples disagreed on at least one mark, so this grade is not "
                 "certain. Press Re-grade (or say 're-grade') to grade it again.",
+                "low_confidence",
+            )
+            self._current()["low_confidence"] = True
+        withdrawn = withdrawn_marks(attempt.get("grading"))
+        if withdrawn:
+            n = len(withdrawn)
+            self.say(
+                "coach",
+                f"The grader counted {n} point{'s' if n != 1 else ''} ({', '.join(withdrawn)}) as "
+                "covered but did not quote your own words for "
+                f"{'them' if n != 1 else 'it'}, so the quote rule withdrew "
+                f"{'those marks' if n != 1 else 'that mark'}. This grade may be lower than your "
+                "answer deserves: press Re-grade, or dispute the point on the attempt's page.",
                 "low_confidence",
             )
             self._current()["low_confidence"] = True
@@ -1126,7 +1238,7 @@ class Session:
             {"key": cur["key"], "attempt": cur["attempt"], "outcome": outcome}
         )
         self.say("coach", "Noted.", "ack")
-        self._next_assess((cur["slug"], placement))
+        self._move_on((cur["slug"], placement))
 
     def _finish_assess(self) -> None:
         a = self.state["assess"]
@@ -1170,9 +1282,16 @@ class Session:
             attempt["second_attempt"] = {"transcript": [turn]}
             self.say("you", text, "answer")
             try:
-                grade_attempt(self.paths, attempt, concept, second=True, provider=self._grader)
+                grade_attempt(
+                    self.paths,
+                    attempt,
+                    concept,
+                    second=True,
+                    provider=self._grader,
+                    progress=self._grading_progress,
+                )
                 score_attempt(self.paths, attempt, concept, second=True)
-                attempt["second_attempt"]["feedback"] = self.coach.feedback(concept, attempt, True)
+                attempt["second_attempt"]["feedback"] = self._feedback(concept, attempt, True)
                 attemptfile.save(self.paths, file, attempt)
                 for line in attempt["second_attempt"]["feedback"]["top"]:
                     self.say("coach", line, "feedback")
@@ -1198,13 +1317,14 @@ class Session:
         self.state["done"].append(
             {"key": cur["key"], "attempt": cur["attempt"], "outcome": outcome}
         )
-        self._next_item()
+        self._move_on()
 
     def _wrap_up(self) -> None:
         if self.state.get("step") == "done":
             return
         items = [d for d in self.state.get("done", []) if d.get("attempt")]
         try:
+            self.note("Writing the session summary")
             summary, nxt = self.coach.summary(items, self.state.get("notes", []))
         except (ProviderError, GradeError, RunnerError):
             summary, nxt = "Session run in the app.", "Continue with the due queue."

@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 from ... import charts, jobs, learnmap, progress, recall, recommend, records
 from ...config import check_config
 from .common import paths_of, render
-from .session import privacy_lines
+from .session import local_runtime_problem, privacy_lines
 
 router = APIRouter()
 
@@ -45,6 +45,8 @@ def home(request: Request) -> HTMLResponse:
         request,
         "home.html",
         privacy=privacy_lines(paths),
+        runtime_problem=local_runtime_problem(paths),
+        index=records.concept_index(concepts),
         jobs=jobs.status_summary(paths),
         goals=goal_rows,
         tiles=tiles,

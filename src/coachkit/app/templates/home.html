@@ -13,6 +13,10 @@
   Fix it under <a href="/settings/models">Settings &gt; Models</a> (keys go in <code>.env</code>).</span></div>
 {% endif %}
 
+{% if runtime_problem %}
+<div class="banner">{{ ui.icon("warn") }}<span>{{ runtime_problem }}</span></div>
+{% endif %}
+
 {% if recovery %}
 <div class="banner info">{{ ui.icon("shield") }}<span><strong>Backlog recovery.</strong> {{ due.overdue + due.today }} items due, cleared by <strong>{{ recovery.cleared_by | day }}</strong> at your daily cap{% if recovery.new_concepts_frozen %}; no new concepts until then{% endif %}.</span></div>
 {% endif %}
@@ -36,7 +40,8 @@
       <a class="button quiet" href="/session">Learn, assess, challenge…</a>
     </div>
     {% if queue %}
-    <p class="muted">Queue as last computed: {{ queue.get("items", []) | length }} items, about {{ queue.get("minutes", "?") }} minutes{% if queue.get("cleared_by") %}, cleared by {{ queue.get("cleared_by") | day }}{% endif %}.
+    {% set n = queue.get("items", []) | length %}
+    <p class="muted">Queue as last computed: {{ n }} item{{ "" if n == 1 else "s" }}, about {{ queue.get("minutes", "?") | round | int }} minutes{% if queue.get("cleared_by") %}, cleared by {{ queue.get("cleared_by") | day }}{% endif %}.{% if n %} First: {{ index[queue["items"][0].concepts[0]].name if queue["items"][0].concepts and queue["items"][0].concepts[0] in index else queue["items"][0].key }} <span class="muted">({{ queue["items"][0].reason }})</span>.{% endif %}
       <form method="post" action="/actions/postpone" style="display:inline"><input type="hidden" name="day" value="1"><button type="submit" class="quiet">Postpone today by a day</button></form></p>
     {% endif %}
     {% if goals %}

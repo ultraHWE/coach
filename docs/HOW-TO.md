@@ -1,6 +1,6 @@
 # How to use Coach
 
-Two things: how to choose models, and what every page does and what happens underneath. Written 2026-10-14 at version 0.7.0.
+Two things: how to choose models, and what every page does and what happens underneath. Written 2026-10-14 at version 0.7.0; current to 0.8.0 (2026-11-28).
 
 ## 1. Choosing models
 
@@ -55,7 +55,9 @@ Due counts, the recovery line when there is a backlog, where each role runs, you
 - **Assess a subject**: adaptive placement. It starts at the concept most others depend on, moves to dependents after a pass and to prerequisites after a miss, asks every question cold, gives no feedback until the end, writes `assessments/{date}-{subject}.md`, then seeds the schedule from the attempts.
 - **Challenge**: give it material (paste, upload, or a topic). The tutor maps it privately into criteria (defend: your decisions; compare: what a set shares and how it differs; diagnose: the cause and the evidence each check reveals; decide: the trade-offs; hands-on: what the output shows), you explain, it probes three to five times, the grader marks against those criteria. Scheduling is evidence-only: lapses on the concepts a gap belongs to, light credit on the ones it exercised. Compare writes a comparison record.
 - **Voice**: Start recording, speak, Stop: the clip is transcribed on this PC and lands in the answer box with word timings; fix a misheard word, then Send. "Keep the audio" saves the clip beside the attempt.
-- **Re-grade**: when the grader's samples disagreed, the grade says so and offers a re-grade; the earlier grading is kept.
+- **While the coach works**: Send returns at once and the turn runs in the background. The page says what is happening ("The grader is marking your answer against the criteria (pass 2 of 3)") and for how long, and new lines appear as they are written. You can close the tab; the app stays up until the turn ends. If a model fails mid-turn, the turn is undone, your text is back in the box and a banner says why; if it fails after your answer was graded, the grade is kept and a Continue button prepares the next question. Ctrl+Enter sends; with the cursor outside the box the space bar starts and stops the recording.
+- **Feedback**: from a remote tutor, written by the tutor from the grader's marks. From a small local tutor, built from the marks by code: what you stated that is a misconception, what was missing, what was partly there, what was right, each with your quote (Settings > Schedule > Feedback after a grade changes it).
+- **Re-grade**: when the grader's samples disagreed, or when the grader counted a point as covered without showing your words (so the quote rule withdrew the mark), the grade says so and offers a re-grade; the earlier grading is kept.
 
 ### Learn
 
@@ -73,11 +75,11 @@ Due counts, the recovery line when there is a backlog, where each role runs, you
 
 ### Progress
 
-Trends (axis scores from cold attempts, calibration, speech metrics marked "delivery, not knowledge"), Weak spots (misconceptions and whether they stayed corrected), Attempts (with the per-criterion dispute form), Reports (assessments, graph changes, comparisons), Sessions, Grader trust (agreement with your hand-graded answers, the trap results over time, a warning when the grader changed since the last check, uncertain grades to re-grade), Scheduler internals (stability, difficulty, recall now per item).
+Trends (axis scores from cold attempts, calibration, speech metrics marked "delivery, not knowledge"), Weak spots (misconceptions and whether they stayed corrected), Attempts (with the per-criterion dispute form), Reports (assessments, graph changes, comparisons), Sessions, Grader trust (agreement with your hand-graded answers, the trap results over time, a warning when the grader changed since the last check, uncertain grades to re-grade, the grades the quote rule lowered, and how the grader points at your words: it copies them, or, for a small local model that copies the criterion instead, it cites the number of one of your sentences and the app shows that sentence), Scheduler internals (stability, difficulty, recall now per item).
 
 ### Settings
 
-Models (above), Schedule (daily minutes, target retention, deadlines: hold a share of a subject retained by a date; items whose recall would fall below the target by then come up earlier, without changing `schedule.json`), Voice (model, keep audio, read aloud), Library (what you already know, subjects with assess / review / diagrams, add a subject, ingest material), Phone access (open the app to your home network with an access link; this PC never needs it).
+Models (above), Schedule (daily minutes, target retention, where new concepts come from: the route to your goals first, then only the subjects you tick; feedback after a grade: automatic, always the marks, always the tutor; deadlines: hold a share of a subject retained by a date; items whose recall would fall below the target by then come up earlier, without changing `schedule.json`), Voice (model, keep audio, read aloud), Library (what you already know, subjects with assess / review / diagrams, add a subject, ingest material), Phone access (open the app to your home network with an access link; this PC never needs it).
 
 ### Useful commands
 

@@ -47,6 +47,7 @@ from .screens import (
 from .screens import (
     settings as settings_screen,
 )
+from .turns import Turns
 
 log = logging.getLogger("coachkit.app.web")
 
@@ -125,6 +126,12 @@ def create_app(
     app.state.lifetime = lifetime
     app.state.settings = settings
     app.state.config_error = config_error
+    app.state.turns = Turns(paths)
+    # closing the tab never cuts off a turn being graded or a research job
+    lifetime.add_busy_check(app.state.turns.busy)
+    lifetime.add_busy_check(
+        lambda: bool(getattr(app.state, "jobs", None) and app.state.jobs.active())
+    )
 
     templates = Jinja2Templates(directory=str(TEMPLATES))
     templates.env.globals.update(

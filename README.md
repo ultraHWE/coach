@@ -8,7 +8,7 @@
 
 A personal, local, voice-first technical coach, used entirely in the browser. Research jobs read public sources (or material you paste) and propose a concept graph you approve (Obsidian-compatible Markdown with typed links); the coach quizzes you out loud; a separate grader model marks each answer against the concept's evaluation criteria with quoted evidence; code computes scores and the review schedule. The graph doubles as a route planner: set a goal, see the chain of prerequisites to it, what is unlocked now, and what is still in the fog.
 
-**State (2026-10-15): version 0.7.0.** Twelve subjects (285 concepts, 2264 links). Every model role runs locally through Ollama by default; on Settings > Models you can pick another installed model, or move a role to Claude through your Claude Code login or a hosted model with a key. Transcription always runs on this PC. Working on this folder with any AI tool or person starts at `AGENTS.md`.
+**State (2026-11-28): version 0.8.0.** Twelve subjects (285 concepts, 2264 links), a thirteenth (embedded Linux) proposed. Every model role runs locally through Ollama by default; on Settings > Models you can pick another installed model, or move a role to Claude through your Claude Code login or a hosted model with a key. Transcription always runs on this PC. Working on this folder with any AI tool or person starts at `AGENTS.md`.
 
 ## Start
 
@@ -41,11 +41,11 @@ Windows: double-click `Start Coach App.cmd`. macOS or Linux: `./start-coach.sh`.
    ollama pull llama3.1:8b
    ```
 
-   Local is the default and sessions need nothing else. On a CPU-only laptop a tutor turn takes a minute or two; pick another installed model, or move a role to `claude-code` or a hosted model, any time on Settings > Models (the grader stays on a different model family).
+   Local is the default and sessions need nothing else. On a CPU-only laptop a tutor turn takes a minute or two and a grade several; the page shows what is happening meanwhile and you can leave it. The small local grader is a rough signal, not a measurement: Progress > Grader trust checks any grader against trap cases and your own marks. You can pick another installed model, or move a role to `claude-code` or a hosted model, any time on Settings > Models (the grader stays on a different model family).
 
 3. Optional: Claude Code, only for research jobs (adding a subject, ingesting material, opening a layer deeper); sessions do not need it. `irm https://claude.ai/install.ps1 | iex` (Windows PowerShell) or `curl -fsSL https://claude.ai/install.sh | bash`, then log in once: `claude auth login`. The app also finds the copy bundled with the Claude desktop app; Inbox > Research jobs checks the login. Do not set `ANTHROPIC_API_KEY` in your shell (it would bill the key instead of your subscription).
 
-4. Check: `python -m pytest -q -p no:cacheprovider` (all green, about a minute), then start the app.
+4. Check: `python -m pytest -q -p no:cacheprovider` (all green, a few minutes), then start the app.
 
 To move the whole thing, copy the folder without `.venv/` and `logs/` (or clone the repository) and do the steps above. Everything is relative to the folder.
 

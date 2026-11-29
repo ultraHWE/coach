@@ -46,6 +46,7 @@
       <h2>{{ ui.icon("list") }} Marks <span class="hint">{% if a.grading %}rubric v{{ a.grading.rubric_version }}, criteria v{{ a.grading.criteria_version }}, {{ a.grading.samples | length }} grader sample{{ "" if a.grading.samples | length == 1 else "s" }}{% endif %}</span></h2>
       {% if a.grading and a.grading.marks %}
       {% if a.grading.low_confidence %}<div class="banner">{{ ui.icon("warn") }}<span>Grader samples disagreed; this grade is low-confidence.</span></div>{% endif %}
+      {% if withdrawn %}<div class="banner">{{ ui.icon("warn") }}<span>The grader counted {{ withdrawn | join(", ") }} as covered without quoting your own words, so the quote rule withdrew {{ "that mark" if withdrawn | length == 1 else "those marks" }}. The grade may be lower than the answer deserves: re-grade it, or dispute the point below.</span></div>{% endif %}
       {% if a.grading.disputed %}<div class="banner">{{ ui.icon("warn") }}<span>Disputed{% if a.grading.dispute_note %}: {{ a.grading.dispute_note }}{% endif %}</span></div>{% endif %}
       <ul class="marks">
         {% for m in a.grading.marks %}
@@ -61,7 +62,7 @@
       <p class="muted">Grader confidence: {{ a.grading.grader_confidence or "not stated" }}.</p>
       {% if a.grading.dispute_marks %}<p class="muted">Your marks: {% for cid, m in a.grading.dispute_marks.items() %}<code>{{ cid }}</code> {{ m }} {% endfor %}(they are part of the <a href="/grader">grader-agreement set</a>)</p>{% endif %}
       <div class="actions">
-        {% if a.grading.low_confidence %}<form class="inline" method="post" action="/actions/attempt/{{ attempt.id }}/regrade"><button type="submit" class="quiet accent">Re-grade</button></form>{% endif %}
+        {% if a.grading.low_confidence or withdrawn %}<form class="inline" method="post" action="/actions/attempt/{{ attempt.id }}/regrade"><button type="submit" class="quiet accent">Re-grade</button></form>{% endif %}
         <form class="inline" method="post" action="/actions/attempt/{{ attempt.id }}/absorb"><button type="submit" class="quiet" title="A background research job reads this answer and proposes links, notes or criteria it supports; nothing changes until you approve them on Proposals.">Propose graph updates from this answer</button></form>
       </div>
       {% if not a.grading.disputed %}

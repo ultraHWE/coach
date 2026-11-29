@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from ... import records
-from ...grade import INLINE_MODES
+from ...grade import INLINE_MODES, withdrawn_marks
 from .common import paths_of, render
 
 router = APIRouter()
@@ -39,5 +39,11 @@ def attempt_detail(request: Request, attempt_id: str) -> HTMLResponse:
     inline = attempt.data.get("criteria") if attempt.data.get("mode") in INLINE_MODES else None
     criteria = {c.get("id"): c for c in (inline or (concept.criteria if concept else []))}
     return render(
-        request, "attempt.html", attempt=attempt, a=attempt.data, concept=concept, criteria=criteria
+        request,
+        "attempt.html",
+        attempt=attempt,
+        a=attempt.data,
+        concept=concept,
+        criteria=criteria,
+        withdrawn=withdrawn_marks(attempt.data.get("grading")),
     )

@@ -14,6 +14,7 @@ review with `git status` in the clone, then commit and push yourself (or ask the
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
@@ -63,7 +64,20 @@ SECRET = re.compile(
     r"|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)"
 )
 PERSONAL = re.compile(r"(?i)(C:[\\/]+Users[\\/]+[a-z0-9._-]+|/home/[a-z0-9._-]+/)")
-TEXT = {".py", ".md", ".yaml", ".yml", ".json", ".html", ".css", ".js", ".toml", ".txt", ".sh", ".cmd"}
+TEXT = {
+    ".py",
+    ".md",
+    ".yaml",
+    ".yml",
+    ".json",
+    ".html",
+    ".css",
+    ".js",
+    ".toml",
+    ".txt",
+    ".sh",
+    ".cmd",
+}
 
 
 def copy(dest: Path) -> int:
@@ -91,7 +105,8 @@ def copy(dest: Path) -> int:
         keep = dest / d / ".gitkeep"
         if not any((dest / d).iterdir()):
             keep.write_text("", encoding="utf-8")
-    (dest / "schedule.json").write_text('{"version": 1, "items": []}\n', encoding="utf-8")
+    empty = {"version": 1, "desired_retention": 0.87, "items": []}  # valid against the schema
+    (dest / "schedule.json").write_text(json.dumps(empty, indent=2) + "\n", encoding="utf-8")
     readme = dest / "README.md"
     if readme.is_file():
         text = readme.read_text(encoding="utf-8")

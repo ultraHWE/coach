@@ -218,6 +218,8 @@ def schedule_page(request: Request) -> HTMLResponse:
         floor=setting(cfg, "scheduler.retention_floor", 0.70),
         plan=scheduler.deadline_plan(paths),
         subjects=subjects,
+        focus=[str(s) for s in setting(cfg, "queue.focus_subjects", []) or []],
+        feedback=str(setting(cfg, "session.feedback", "auto")),
         sim=sim,
         measured=durations.measured(paths),
         table=durations.minutes_table(paths, cfg),
@@ -241,6 +243,35 @@ def schedule_save(
     try:
         configedit.set_value(paths.config_coach, "session.minutes", int(minutes))
         configedit.set_value(paths.config_coach, "scheduler.desired_retention", round(retention, 2))
+    except configedit.ConfigEditError as e:
+        return _back("/settings/schedule", str(e), ok=False)
+    _reload(request)
+    return _back("/settings/schedule", "Saved.")
+
+
+@router.post("/settings/focus")
+async def focus_save(request: Request) -> RedirectResponse:
+    """Which subjects new concepts come from (none ticked means all of them)."""
+    paths = paths_of(request)
+    form = await request.form()
+    known = {s for c in records.list_concepts(paths) if c.confirmed for s in c.subjects}
+    chosen = sorted(str(v) for v in form.getlist("subject") if str(v) in known)
+    try:
+        configedit.set_value(paths.config_coach, "queue.focus_subjects", chosen)
+    except configedit.ConfigEditError as e:
+        return _back("/settings/schedule", str(e), ok=False)
+    _reload(request)
+    msg = "New concepts now come from " + (", ".join(chosen) if chosen else "every subject") + "."
+    return _back("/settings/schedule", msg)
+
+
+@router.post("/settings/feedback")
+def feedback_save(request: Request, feedback: str = Form("auto")) -> RedirectResponse:
+    paths = paths_of(request)
+    if feedback not in ("auto", "model", "marks"):
+        return _back("/settings/schedule", "Unknown feedback setting.", ok=False)
+    try:
+        configedit.set_value(paths.config_coach, "session.feedback", feedback)
     except configedit.ConfigEditError as e:
         return _back("/settings/schedule", str(e), ok=False)
     _reload(request)

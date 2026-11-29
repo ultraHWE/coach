@@ -22,6 +22,26 @@
 </section>
 
 <section class="card">
+  <h2>{{ ui.icon("layers") }} Where new concepts come from <span class="hint">reviews always come from everything you have learned</span></h2>
+  <form method="post" action="/settings/focus" class="settings-form">
+    {% for s in subjects %}<label class="pill"><input type="checkbox" name="subject" value="{{ s }}" {{ "checked" if s in focus else "" }}> {{ s }}</label>{% endfor %}
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted small">Order of new concepts in a session: first the next steps on the way to your <a href="/goals">goals</a>, then the subjects ticked here (none ticked means every subject), always prerequisites before what builds on them.</p>
+</section>
+
+<section class="card">
+  <h2>{{ ui.icon("quote") }} Feedback after a grade</h2>
+  <form method="post" action="/settings/feedback" class="settings-form stacked">
+    <label><input type="radio" name="feedback" value="auto" {{ "checked" if feedback not in ("marks", "model") else "" }}> Automatic: written by the tutor when it is a remote model; from the grader's marks when the tutor is a small local model</label>
+    <label><input type="radio" name="feedback" value="marks" {{ "checked" if feedback == "marks" else "" }}> Always the grader's marks as they stand: what was missing, what was right, with your quotes. Instant, and it cannot misread you; plainer wording</label>
+    <label><input type="radio" name="feedback" value="model" {{ "checked" if feedback == "model" else "" }}> Always written by the tutor model (falls back to the marks if the model fails)</label>
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted small">Measured on this PC with the local 8B tutor: written feedback took about eleven minutes for one answer and attributed two claims to the learner that were never made. From the marks it is immediate.</p>
+</section>
+
+<section class="card">
   <h2>{{ ui.icon("target") }} Deadlines <span class="hint">hold a share of a subject retained by a date</span></h2>
   <form method="post" action="/settings/deadlines/add" class="settings-form">
     <select name="subject">{% for s in subjects %}<option>{{ s }}</option>{% endfor %}</select>

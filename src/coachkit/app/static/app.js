@@ -8,6 +8,7 @@
   var status = document.getElementById("status");
   var quit = document.getElementById("quit");
   var stopped = false;
+  var misses = 0;
 
   function setStatus(text, cls) {
     status.textContent = text;
@@ -17,8 +18,12 @@
   function beat() {
     if (stopped) { return; }
     fetch("/api/heartbeat", { method: "POST", keepalive: true })
-      .then(function (r) { if (!r.ok) { throw new Error(r.status); } setStatus("Connected", "ok"); })
-      .catch(function () { setStatus("The app has stopped. You can close this tab.", "off"); });
+      .then(function (r) { if (!r.ok) { throw new Error(r.status); } misses = 0; setStatus("Connected", "ok"); })
+      .catch(function () {
+        misses += 1;
+        if (misses >= 3) { setStatus("The app has stopped. Start it again, then reload this tab.", "off"); }
+        else { setTimeout(beat, 800); }
+      });
   }
 
   beat();
@@ -68,18 +73,20 @@
 
 // Read aloud with the browser's own voice: a .speak button reads the .speakable text before it.
 (function () {
+  window.coachSpeak = function (text, keepQueue) {
+    if (!("speechSynthesis" in window) || !text) { return; }
+    if (!keepQueue) { window.speechSynthesis.cancel(); }
+    var utterance = new SpeechSynthesisUtterance(text.replace(/\s+/g, " ").trim());
+    utterance.rate = 1.0;
+    window.speechSynthesis.speak(utterance);
+  };
   if (!("speechSynthesis" in window)) { return; }
-  document.querySelectorAll("button.speak").forEach(function (button) {
-    button.addEventListener("click", function () {
-      var holder = button.previousElementSibling;
-      while (holder && !holder.classList.contains("speakable")) { holder = holder.previousElementSibling; }
-      var text = holder ? holder.textContent : "";
-      if (!text) { return; }
-      window.speechSynthesis.cancel();
-      var utterance = new SpeechSynthesisUtterance(text.replace(/\s+/g, " ").trim());
-      utterance.rate = 1.0;
-      window.speechSynthesis.speak(utterance);
-    });
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest ? event.target.closest("button.speak") : null;
+    if (!button) { return; }
+    var holder = button.previousElementSibling;
+    while (holder && !holder.classList.contains("speakable")) { holder = holder.previousElementSibling; }
+    window.coachSpeak(holder ? holder.textContent : "");
   });
 })();
 

@@ -153,6 +153,7 @@ def test_gemini_openai_anthropic_request_shapes(monkeypatch):
 
 
 def test_http_errors_become_plain_messages(monkeypatch):
+    monkeypatch.setattr(providers, "_sleep", lambda seconds: None)
     g = Provider("grader", "gemini", "gemini", "gem-1", "google", None, "GEMINI_API_KEY", "secret")
 
     monkeypatch.setattr(
@@ -215,3 +216,53 @@ def test_ollama_native_shape_context_and_cut_prompt(monkeypatch):
     read["n"] = 10
     assert big.complete("x" * 40000, "usr") == '{"ok": 1}'
     assert calls[-1][1]["options"]["num_ctx"] == 32768
+
+
+def test_a_dropped_connection_or_a_5xx_is_retried_but_a_timeout_is_not(monkeypatch):
+    monkeypatch.setattr(providers, "_sleep", lambda seconds: None)
+    calls = {"n": 0}
+
+    def flaky(url, headers=None, json=None, timeout=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.ReadError("connection forcibly closed")
+        if calls["n"] == 2:
+            return FakeReply(500, {"error": "tokenize: wsarecv: forcibly closed"})
+        return FakeReply(200, {"message": {"content": '{"ok": 1}'}, "prompt_eval_count": 5})
+
+    monkeypatch.setattr(providers.httpx, "post", flaky)
+    o = Provider("tutor", "ollama", "ollama", "m", "meta", None, None, None)
+    assert o.complete("sys", "usr") == '{"ok": 1}' and calls["n"] == 3
+
+    calls["n"] = 0
+
+    def always_500(url, headers=None, json=None, timeout=None):
+        calls["n"] += 1
+        return FakeReply(503, {"error": "overloaded"})
+
+    monkeypatch.setattr(providers.httpx, "post", always_500)
+    with pytest.raises(ProviderError, match="HTTP 503"):
+        o.complete("sys", "usr")
+    assert calls["n"] == providers.RETRIES
+
+    calls["n"] = 0
+
+    def reset(url, headers=None, json=None, timeout=None):
+        calls["n"] += 1
+        raise httpx.RemoteProtocolError("peer closed")
+
+    monkeypatch.setattr(providers.httpx, "post", reset)
+    with pytest.raises(ProviderError, match="lost the connection"):
+        o.complete("sys", "usr")
+    assert calls["n"] == providers.RETRIES
+
+    calls["n"] = 0
+
+    def slow(url, headers=None, json=None, timeout=None):
+        calls["n"] += 1
+        raise httpx.ReadTimeout("too slow")
+
+    monkeypatch.setattr(providers.httpx, "post", slow)
+    with pytest.raises(ProviderError, match="no answer within"):
+        o.complete("sys", "usr")
+    assert calls["n"] == 1

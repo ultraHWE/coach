@@ -395,3 +395,13 @@ pre.mermaid { background: var(--card-2); border-radius: 9px; padding: 10px; over
   .settings-form input.wide { min-width: 0; width: 100%; }
   .timelapse input[type=range] { width: 160px; }
 }
+
+/* A turn in progress */
+.working { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--primary-soft); }
+.working[hidden] { display: none; }
+.working #working-hint { flex-basis: 100%; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--axis); border-top-color: var(--primary); animation: coach-spin 0.9s linear infinite; }
+@keyframes coach-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+form.talk-input fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+form.talk-input fieldset:disabled { opacity: 0.55; }

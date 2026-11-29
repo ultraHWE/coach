@@ -7,11 +7,12 @@ every schedule item with its FSRS stability, difficulty and recall (the brief's 
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from ... import benchmark, records, scheduler
-from ...config import load_coach
+from ... import benchmark, configedit, records, scheduler
+from ...config import load_coach, setting
+from ...grade import evidence_mode, withdrawn_marks
 from ...providers import ProviderError, build_provider
 from .common import paths_of, render
 
@@ -45,11 +46,13 @@ def dispute_agreement(paths) -> dict:
 @router.get("/grader", response_class=HTMLResponse)
 def grader_page(request: Request) -> HTMLResponse:
     paths = paths_of(request)
+    cfg = load_coach(paths)
     try:
-        current = build_provider(paths, "grader").label
-        problem = None
+        provider = build_provider(paths, "grader")
+        current, problem = provider.label, None
+        evidence_now = evidence_mode(cfg, provider)
     except ProviderError as e:
-        current, problem = None, str(e)
+        current, problem, evidence_now = None, str(e), None
     runs = benchmark.history(paths)
     last = runs[-1] if runs else None
     changed = bool(last and current and last["grader"] != current)
@@ -62,9 +65,18 @@ def grader_page(request: Request) -> HTMLResponse:
         for a in records.list_attempts(paths)
         if (a.grading or {}).get("low_confidence") and not (a.grading or {}).get("disputed")
     ]
+    withdrawn = []
+    for a in records.list_attempts(paths):
+        ids = withdrawn_marks(a.grading) if not (a.grading or {}).get("disputed") else []
+        if ids:
+            withdrawn.append({"attempt": a, "ids": ids})
     return render(
         request,
         "grader.html",
+        evidence=str(setting(cfg, "grading.evidence", "auto")),
+        evidence_now=evidence_now,
+        withdrawn=withdrawn[:20],
+        withdrawn_total=len(withdrawn),
         current=current,
         problem=problem,
         runs=list(reversed(runs)),
@@ -74,6 +86,22 @@ def grader_page(request: Request) -> HTMLResponse:
         disputes=dispute_agreement(paths),
         low=low[:20],
     )
+
+
+@router.post("/grader/evidence")
+def evidence_save(request: Request, evidence: str = Form("auto")) -> RedirectResponse:
+    """How the grader points at the learner's words: quotes, numbered sentences, or automatic."""
+    from .settings import _back, _reload
+
+    paths = paths_of(request)
+    if evidence not in ("auto", "quotes", "labels"):
+        return _back("/grader", "Unknown evidence setting.", ok=False)
+    try:
+        configedit.set_value(paths.config_coach, "grading.evidence", evidence)
+    except configedit.ConfigEditError as e:
+        return _back("/grader", str(e), ok=False)
+    _reload(request)
+    return _back("/grader", "Saved. It applies from the next grade; run the check to measure it.")
 
 
 @router.get("/advanced", response_class=HTMLResponse)
